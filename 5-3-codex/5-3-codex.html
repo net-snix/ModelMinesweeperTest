@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solar Sweep Minesweeper</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #041a22;
+      --bg-mid: #0a3644;
+      --panel: #f3ebde;
+      --ink: #13232c;
+      --accent: #ff7a2f;
+      --accent-2: #0bb9a9;
+      --accent-3: #ffd166;
+      --danger: #c42033;
+      --ok: #257a62;
+      --cell: 40px;
+      --board-shadow: 0 22px 46px rgba(0, 0, 0, 0.26);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      font-family: "Space Grotesk", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 15% 20%, rgba(11, 185, 169, 0.28), transparent 33%),
+        radial-gradient(circle at 82% 12%, rgba(255, 122, 47, 0.22), transparent 27%),
+        linear-gradient(150deg, var(--bg-deep), var(--bg-mid) 46%, #12586b);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      overflow: hidden;
+    }
+
+    .shell {
+      width: min(920px, 100%);
+      background: color-mix(in srgb, var(--panel) 94%, white);
+      border: 3px solid #10242c;
+      border-radius: 18px;
+      box-shadow: var(--board-shadow);
+      overflow: hidden;
+      transform: translateY(0);
+      transition: transform 220ms ease;
+    }
+
+    .shell.win {
+      animation: shell-pop 600ms ease;
+    }
+
+    @keyframes shell-pop {
+      0% { transform: translateY(0) scale(1); }
+      38% { transform: translateY(-6px) scale(1.01); }
+      100% { transform: translateY(0) scale(1); }
+    }
+
+    .topbar {
+      background:
+        linear-gradient(130deg, rgba(255, 122, 47, 0.22), rgba(11, 185, 169, 0.17)),
+        repeating-linear-gradient(
+          -35deg,
+          rgba(19, 35, 44, 0.06),
+          rgba(19, 35, 44, 0.06) 8px,
+          transparent 8px,
+          transparent 18px
+        );
+      border-bottom: 2px solid #162c35;
+      padding: 16px 20px 14px;
+    }
+
+    .topbar h1 {
+      margin: 0;
+      font-family: "Bungee", "Space Grotesk", sans-serif;
+      letter-spacing: 0.6px;
+      font-size: clamp(1.2rem, 3.4vw, 1.85rem);
+      line-height: 1.08;
+    }
+
+    .topbar p {
+      margin: 8px 0 0;
+      font-size: 0.95rem;
+      opacity: 0.92;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      padding: 14px 20px 6px;
+    }
+
+    .controls label {
+      font-size: 0.86rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 700;
+      opacity: 0.82;
+    }
+
+    select,
+    button {
+      font: inherit;
+      border-radius: 10px;
+      border: 2px solid #193540;
+      background: #fffdf8;
+      color: var(--ink);
+      padding: 8px 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 120ms ease, box-shadow 140ms ease, background 180ms ease;
+    }
+
+    select {
+      min-width: 150px;
+    }
+
+    button:hover,
+    select:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 7px 14px rgba(12, 36, 46, 0.18);
+    }
+
+    button:active,
+    select:active {
+      transform: translateY(0);
+      box-shadow: none;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: none;
+    }
+
+    #sweepBtn.armed {
+      background: color-mix(in srgb, var(--accent-3) 65%, white);
+      border-color: #9f6f09;
+      box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.33);
+    }
+
+    #flagModeBtn.active {
+      background: color-mix(in srgb, var(--accent) 18%, white);
+      border-color: #8b4218;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      padding: 10px 20px 4px;
+    }
+
+    .stats > div {
+      border: 2px solid #173542;
+      border-radius: 12px;
+      background: #fffdf9;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .stat-label {
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 0.72rem;
+      font-weight: 700;
+      opacity: 0.72;
+    }
+
+    .stats strong {
+      font-size: 1.12rem;
+      line-height: 1;
+    }
+
+    .status {
+      min-height: 24px;
+      margin: 10px 20px 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 2px solid #1a3845;
+      background: #fcf7ee;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .status.win {
+      background: color-mix(in srgb, #d7f7ee 82%, white);
+      border-color: #1c6e57;
+    }
+
+    .status.lose {
+      background: color-mix(in srgb, #fde2e5 80%, white);
+      border-color: #942131;
+    }
+
+    .board-wrap {
+      margin: 12px 20px 8px;
+      padding: 12px;
+      border: 2px solid #14303b;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(14, 76, 94, 0.08), rgba(255, 122, 47, 0.08));
+      overflow: auto;
+      max-height: min(70vh, 760px);
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(12, var(--cell));
+      gap: 4px;
+      margin: 0 auto;
+      width: max-content;
+    }
+
+    .cell {
+      width: var(--cell);
+      height: var(--cell);
+      border-radius: 9px;
+      border: 2px solid #214551;
+      background: linear-gradient(155deg, #2e6778, #1f4b5a);
+      color: #fef7eb;
+      font-size: clamp(0.82rem, 1.8vw, 1.08rem);
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      line-height: 1;
+      padding: 0;
+      user-select: none;
+      animation: cell-in 260ms ease both;
+    }
+
+    @keyframes cell-in {
+      0% {
+        opacity: 0;
+        transform: translateY(5px) scale(0.94);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .cell.hidden:hover {
+      filter: brightness(1.08);
+    }
+
+    .cell.revealed {
+      border-color: #b9b1a5;
+      background: linear-gradient(165deg, #f9f4ec, #ece2d2);
+      color: #15252e;
+      text-shadow: none;
+      animation: none;
+    }
+
+    .cell.flagged {
+      background: linear-gradient(165deg, #ffcc87, #e7a84f);
+      border-color: #8d5d18;
+      color: #4f3008;
+    }
+
+    .cell.mine {
+      background: linear-gradient(165deg, #f08ca0, #cc415c);
+      border-color: #7f1f32;
+      color: #2a0a12;
+    }
+
+    .cell.hit {
+      box-shadow: inset 0 0 0 3px #fff2f4;
+      color: #fff2f4;
+      background: linear-gradient(165deg, #d5243e, #941226);
+      border-color: #5d0d1a;
+    }
+
+    .cell.wrong {
+      background: linear-gradient(165deg, #ffe7cf, #f6c89f);
+      color: #9a2f09;
+      border-color: #c37a3b;
+    }
+
+    .cell.preview {
+      box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.55);
+    }
+
+    .cell.revealed[data-adj="1"] { color: #1b4e9d; }
+    .cell.revealed[data-adj="2"] { color: #1d7f3c; }
+    .cell.revealed[data-adj="3"] { color: #9e2f23; }
+    .cell.revealed[data-adj="4"] { color: #633b9d; }
+    .cell.revealed[data-adj="5"] { color: #8a3a13; }
+    .cell.revealed[data-adj="6"] { color: #0d6d74; }
+    .cell.revealed[data-adj="7"] { color: #3f4b54; }
+    .cell.revealed[data-adj="8"] { color: #111822; }
+
+    .tips {
+      padding: 0 20px 18px;
+      font-size: 0.82rem;
+      letter-spacing: 0.02em;
+      opacity: 0.84;
+    }
+
+    @media (max-width: 760px) {
+      .stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .controls {
+        gap: 8px;
+      }
+
+      .controls label {
+        width: 100%;
+      }
+
+      .board-wrap {
+        margin: 10px 12px 8px;
+      }
+
+      .status,
+      .stats,
+      .controls,
+      .tips,
+      .topbar {
+        padding-left: 12px;
+        padding-right: 12px;
+      }
+
+      .status {
+        margin-left: 12px;
+        margin-right: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell" id="shell">
+    <header class="topbar">
+      <h1>Solar Sweep Minesweeper</h1>
+      <p>Classic minesweeper with a twist: every 10 safe reveals earns one 3x3 Solar Sweep.</p>
+    </header>
+
+    <section class="controls">
+      <label for="preset">Field</label>
+      <select id="preset" aria-label="Difficulty">
+        <option value="breeze">Breeze 10x10 (14 mines)</option>
+        <option value="classic" selected>Classic 12x12 (24 mines)</option>
+        <option value="inferno">Inferno 16x16 (45 mines)</option>
+      </select>
+      <button id="newGameBtn" type="button">New Field</button>
+      <button id="sweepBtn" type="button">Solar Sweep (0)</button>
+      <button id="flagModeBtn" type="button">Flag Mode: Off</button>
+    </section>
+
+    <section class="stats">
+      <div>
+        <span class="stat-label">Mines Left</span>
+        <strong id="minesLeft">00</strong>
+      </div>
+      <div>
+        <span class="stat-label">Time</span>
+        <strong id="timer">000</strong>
+      </div>
+      <div>
+        <span class="stat-label">Charge</span>
+        <strong id="charge">0 (0/10)</strong>
+      </div>
+      <div>
+        <span class="stat-label">Best</span>
+        <strong id="best">--</strong>
+      </div>
+    </section>
+
+    <p id="status" class="status">Clear safe tiles. Right click to flag. Press Q to arm sweep, R to restart.</p>
+
+    <section class="board-wrap">
+      <div id="board" class="board" aria-label="Minesweeper board"></div>
+    </section>
+
+    <footer class="tips">Desktop: left click reveal, right click flag. Mobile: toggle Flag Mode.</footer>
+  </main>
+
+  <script>
+    (() => {
+      const PRESETS = {
+        breeze: { rows: 10, cols: 10, mines: 14 },
+        classic: { rows: 12, cols: 12, mines: 24 },
+        inferno: { rows: 16, cols: 16, mines: 45 }
+      };
+      const CHARGE_GOAL = 10;
+
+      const shell = document.getElementById("shell");
+      const presetEl = document.getElementById("preset");
+      const boardEl = document.getElementById("board");
+      const minesLeftEl = document.getElementById("minesLeft");
+      const timerEl = document.getElementById("timer");
+      const chargeEl = document.getElementById("charge");
+      const bestEl = document.getElementById("best");
+      const statusEl = document.getElementById("status");
+      const newGameBtn = document.getElementById("newGameBtn");
+      const sweepBtn = document.getElementById("sweepBtn");
+      const flagModeBtn = document.getElementById("flagModeBtn");
+
+      let rows = 12;
+      let cols = 12;
+      let mines = 24;
+      let safeTiles = rows * cols - mines;
+
+      let board = [];
+      let cellEls = [];
+      let started = false;
+      let gameOver = false;
+      let flags = 0;
+      let revealedCount = 0;
+      let seconds = 0;
+      let timerId = null;
+      let charges = 0;
+      let chargeProgress = 0;
+      let sweepArmed = false;
+      let flagMode = false;
+      let hoverCell = null;
+      let bestTime = null;
+
+      function inBounds(r, c) {
+        return r >= 0 && r < rows && c >= 0 && c < cols;
+      }
+
+      function bestKey() {
+        return "solar-sweep-best-" + presetEl.value;
+      }
+
+      function syncCellSize() {
+        const maxBoardWidth = Math.max(260, Math.min(window.innerWidth - 56, 860));
+        const maxBoardHeight = Math.max(220, Math.min(window.innerHeight - 340, 780));
+        const size = Math.floor(Math.min(46, maxBoardWidth / cols, maxBoardHeight / rows));
+        document.documentElement.style.setProperty("--cell", Math.max(26, size) + "px");
+      }
+
+      function setStatus(message, type) {
+        statusEl.textContent = message;
+        statusEl.classList.remove("win", "lose");
+        if (type === "win") {
+          statusEl.classList.add("win");
+        }
+        if (type === "lose") {
+          statusEl.classList.add("lose");
+        }
+      }
+
+      function loadBestTime() {
+        const raw = localStorage.getItem(bestKey());
+        const parsed = raw === null ? NaN : Number(raw);
+        bestTime = Number.isFinite(parsed) ? parsed : null;
+      }
+
+      function updateHUD() {
+        minesLeftEl.textContent = String(Math.max(mines - flags, 0)).padStart(2, "0");
+        timerEl.textContent = String(seconds).padStart(3, "0");
+        chargeEl.textContent = String(charges) + " (" + String(chargeProgress) + "/" + String(CHARGE_GOAL) + ")";
+        bestEl.textContent = bestTime === null ? "--" : String(bestTime) + "s";
+
+        if (sweepArmed) {
+          sweepBtn.classList.add("armed");
+          sweepBtn.textContent = "Sweep Armed";
+        } else {
+          sweepBtn.classList.remove("armed");
+          sweepBtn.textContent = "Solar Sweep (" + String(charges) + ")";
+        }
+
+        sweepBtn.disabled = gameOver || (!sweepArmed && charges <= 0);
+        flagModeBtn.classList.toggle("active", flagMode);
+        flagModeBtn.textContent = "Flag Mode: " + (flagMode ? "On" : "Off");
+      }
+
+      function buildEmptyBoard() {
+        board = Array.from({ length: rows }, () =>
+          Array.from({ length: cols }, () => ({
+            mine: false,
+            adj: 0,
+            revealed: false,
+            flagged: false,
+            hit: false
+          }))
+        );
+      }
+
+      function clearPreview() {
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) {
+            cellEls[r][c].classList.remove("preview");
+          }
+        }
+      }
+
+      function paintPreview() {
+        clearPreview();
+        if (!sweepArmed || hoverCell === null || gameOver) {
+          return;
+        }
+        const [hr, hc] = hoverCell;
+        for (let dr = -1; dr <= 1; dr += 1) {
+          for (let dc = -1; dc <= 1; dc += 1) {
+            const rr = hr + dr;
+            const cc = hc + dc;
+            if (!inBounds(rr, cc)) {
+              continue;
+            }
+            if (!board[rr][cc].revealed) {
+              cellEls[rr][cc].classList.add("preview");
+            }
+          }
+        }
+      }
+
+      function buildBoardDOM() {
+        boardEl.innerHTML = "";
+        boardEl.style.gridTemplateColumns = "repeat(" + cols + ", var(--cell))";
+
+        cellEls = Array.from({ length: rows }, () => Array(cols));
+        let index = 0;
+
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) {
+            const cellBtn = document.createElement("button");
+            cellBtn.type = "button";
+            cellBtn.className = "cell hidden";
+            cellBtn.style.animationDelay = String(index * 7) + "ms";
+            cellBtn.addEventListener("click", () => handlePrimary(r, c));
+            cellBtn.addEventListener("contextmenu", (event) => {
+              event.preventDefault();
+              handleFlag(r, c);
+            });
+            cellBtn.addEventListener("mouseenter", () => {
+              hoverCell = [r, c];
+              paintPreview();
+            });
+            cellBtn.addEventListener("mouseleave", () => {
+              hoverCell = null;
+              paintPreview();
+            });
+            boardEl.appendChild(cellBtn);
+            cellEls[r][c] = cellBtn;
+            index += 1;
+          }
+        }
+      }
+
+      function placeMines(excluded) {
+        let placed = 0;
+        while (placed < mines) {
+          const r = Math.floor(Math.random() * rows);
+          const c = Math.floor(Math.random() * cols);
+          const key = String(r) + "," + String(c);
+          if (excluded.has(key) || board[r][c].mine) {
+            continue;
+          }
+          board[r][c].mine = true;
+          placed += 1;
+        }
+      }
+
+      function computeAdjacency() {
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) {
+            if (board[r][c].mine) {
+              board[r][c].adj = -1;
+              continue;
+            }
+            let count = 0;
+            for (let dr = -1; dr <= 1; dr += 1) {
+              for (let dc = -1; dc <= 1; dc += 1) {
+                if (dr === 0 && dc === 0) {
+                  continue;
+                }
+                const rr = r + dr;
+                const cc = c + dc;
+                if (inBounds(rr, cc) && board[rr][cc].mine) {
+                  count += 1;
+                }
+              }
+            }
+            board[r][c].adj = count;
+          }
+        }
+      }
+
+      function startTimer() {
+        stopTimer();
+        timerId = setInterval(() => {
+          seconds += 1;
+          updateHUD();
+        }, 1000);
+      }
+
+      function stopTimer() {
+        if (timerId !== null) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+      }
+
+      function gainCharge() {
+        chargeProgress += 1;
+        if (chargeProgress >= CHARGE_GOAL) {
+          chargeProgress = 0;
+          charges += 1;
+          setStatus("Charge complete. Solar Sweep ready.");
+        }
+      }
+
+      function openTile(startR, startC, fromSweep) {
+        const stack = [[startR, startC]];
+
+        while (stack.length > 0) {
+          const current = stack.pop();
+          const r = current[0];
+          const c = current[1];
+          if (!inBounds(r, c)) {
+            continue;
+          }
+
+          const cell = board[r][c];
+          if (cell.revealed || cell.flagged) {
+            continue;
+          }
+
+          if (cell.mine) {
+            if (fromSweep) {
+              if (!cell.flagged) {
+                cell.flagged = true;
+                flags += 1;
+              }
+              continue;
+            }
+            cell.hit = true;
+            handleLoss();
+            return;
+          }
+
+          cell.revealed = true;
+          revealedCount += 1;
+          gainCharge();
+
+          if (cell.adj === 0) {
+            for (let dr = -1; dr <= 1; dr += 1) {
+              for (let dc = -1; dc <= 1; dc += 1) {
+                if (dr === 0 && dc === 0) {
+                  continue;
+                }
+                stack.push([r + dr, c + dc]);
+              }
+            }
+          }
+        }
+      }
+
+      function castSweep(centerR, centerC) {
+        let safeOpened = 0;
+
+        for (let dr = -1; dr <= 1; dr += 1) {
+          for (let dc = -1; dc <= 1; dc += 1) {
+            const rr = centerR + dr;
+            const cc = centerC + dc;
+            if (!inBounds(rr, cc)) {
+              continue;
+            }
+
+            const before = revealedCount;
+            if (board[rr][cc].mine) {
+              if (!board[rr][cc].flagged) {
+                board[rr][cc].flagged = true;
+                flags += 1;
+              }
+            } else {
+              openTile(rr, cc, true);
+            }
+            safeOpened += Math.max(0, revealedCount - before);
+          }
+        }
+
+        setStatus("Solar Sweep fired. Safe opened: " + String(safeOpened) + ".");
+      }
+
+      function handleLoss() {
+        gameOver = true;
+        stopTimer();
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) {
+            if (board[r][c].mine) {
+              board[r][c].revealed = true;
+            }
+          }
+        }
+        setStatus("Mine hit. Field lost. Press New Field to retry.", "lose");
+        updateHUD();
+        renderBoard();
+      }
+
+      function handleWin() {
+        gameOver = true;
+        stopTimer();
+
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) {
+            if (board[r][c].mine && !board[r][c].flagged) {
+              board[r][c].flagged = true;
+              flags += 1;
+            }
+          }
+        }
+
+        const score = Math.max(0, safeTiles * 12 + charges * 25 - seconds * 2);
+        if (bestTime === null || seconds < bestTime) {
+          bestTime = seconds;
+          localStorage.setItem(bestKey(), String(seconds));
+        }
+
+        shell.classList.remove("win");
+        void shell.offsetWidth;
+        shell.classList.add("win");
+        setStatus("Field clear in " + String(seconds) + "s. Score " + String(score) + ".", "win");
+        updateHUD();
+        renderBoard();
+      }
+
+      function checkWin() {
+        if (!gameOver && revealedCount >= safeTiles) {
+          handleWin();
+        }
+      }
+
+      function handleFlag(r, c) {
+        if (gameOver) {
+          return;
+        }
+
+        const cell = board[r][c];
+        if (cell.revealed) {
+          return;
+        }
+
+        cell.flagged = !cell.flagged;
+        flags += cell.flagged ? 1 : -1;
+        renderBoard();
+        updateHUD();
+      }
+
+      function handlePrimary(r, c) {
+        if (gameOver) {
+          return;
+        }
+
+        if (flagMode) {
+          handleFlag(r, c);
+          return;
+        }
+
+        const selectedCell = board[r][c];
+        if (selectedCell.flagged || selectedCell.revealed) {
+          return;
+        }
+
+        if (!started) {
+          // First action safety: keep the clicked zone mine-free.
+          const excluded = new Set();
+          const radius = sweepArmed ? 1 : 0;
+          for (let dr = -radius; dr <= radius; dr += 1) {
+            for (let dc = -radius; dc <= radius; dc += 1) {
+              const rr = r + dr;
+              const cc = c + dc;
+              if (inBounds(rr, cc)) {
+                excluded.add(String(rr) + "," + String(cc));
+              }
+            }
+          }
+          placeMines(excluded);
+          computeAdjacency();
+          started = true;
+          startTimer();
+        }
+
+        if (sweepArmed) {
+          sweepArmed = false;
+          charges = Math.max(charges - 1, 0);
+          castSweep(r, c);
+        } else {
+          openTile(r, c, false);
+        }
+
+        renderBoard();
+        updateHUD();
+        checkWin();
+      }
+
+      function renderBoard() {
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) {
+            const cell = board[r][c];
+            const el = cellEls[r][c];
+            el.className = "cell";
+            el.textContent = "";
+            el.removeAttribute("data-adj");
+
+            if (cell.revealed) {
+              el.classList.add("revealed");
+              if (cell.mine) {
+                el.classList.add("mine");
+                el.textContent = "*";
+              } else if (cell.adj > 0) {
+                el.textContent = String(cell.adj);
+                el.setAttribute("data-adj", String(cell.adj));
+              }
+            } else {
+              el.classList.add("hidden");
+              if (cell.flagged) {
+                el.classList.add("flagged");
+                el.textContent = "F";
+              }
+            }
+
+            if (cell.hit) {
+              el.classList.add("hit");
+              el.textContent = "X";
+            }
+
+            if (gameOver && cell.flagged && !cell.mine) {
+              el.classList.add("wrong");
+              el.textContent = "!";
+            }
+          }
+        }
+
+        paintPreview();
+      }
+
+      function newGame() {
+        const preset = PRESETS[presetEl.value];
+        rows = preset.rows;
+        cols = preset.cols;
+        mines = preset.mines;
+        safeTiles = rows * cols - mines;
+
+        started = false;
+        gameOver = false;
+        flags = 0;
+        revealedCount = 0;
+        seconds = 0;
+        charges = 0;
+        chargeProgress = 0;
+        sweepArmed = false;
+        flagMode = false;
+        hoverCell = null;
+
+        stopTimer();
+        shell.classList.remove("win");
+        loadBestTime();
+        buildEmptyBoard();
+        buildBoardDOM();
+        syncCellSize();
+        setStatus("Clear safe tiles. Right click to flag. Press Q to arm sweep, R to restart.");
+        renderBoard();
+        updateHUD();
+      }
+
+      sweepBtn.addEventListener("click", () => {
+        if (gameOver || (charges <= 0 && !sweepArmed)) {
+          return;
+        }
+        sweepArmed = !sweepArmed;
+        setStatus(sweepArmed ? "Sweep armed. Click a tile for 3x3 safe blast." : "Sweep canceled.");
+        updateHUD();
+        paintPreview();
+      });
+
+      flagModeBtn.addEventListener("click", () => {
+        if (gameOver) {
+          return;
+        }
+        flagMode = !flagMode;
+        updateHUD();
+      });
+
+      newGameBtn.addEventListener("click", newGame);
+      presetEl.addEventListener("change", newGame);
+
+      window.addEventListener("resize", syncCellSize);
+
+      document.addEventListener("keydown", (event) => {
+        if (event.target && (event.target.tagName === "SELECT" || event.target.tagName === "INPUT")) {
+          return;
+        }
+
+        const key = event.key.toLowerCase();
+        if (key === "r") {
+          newGame();
+        }
+        if (key === "f" && !gameOver) {
+          flagMode = !flagMode;
+          updateHUD();
+        }
+        if (key === "q" && !gameOver && (charges > 0 || sweepArmed)) {
+          sweepArmed = !sweepArmed;
+          setStatus(sweepArmed ? "Sweep armed. Click target tile." : "Sweep canceled.");
+          updateHUD();
+          paintPreview();
+        }
+      });
+
+      newGame();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Minesweeper: Salvage Mode</title>
+  <style>
+    :root{
+      --bg:#0b1020;
+      --panel:#111a33;
+      --panel2:#0f1730;
+      --text:#e9ecff;
+      --muted:#a9b2d6;
+      --grid-gap:6px;
+      --cell:32px;
+      --cell-radius:10px;
+      --stroke:rgba(255,255,255,.10);
+      --shadow: 0 14px 40px rgba(0,0,0,.35);
+      --good:#6ee7b7;
+      --warn:#fbbf24;
+      --bad:#fb7185;
+      --accent:#60a5fa;
+    }
+    *{ box-sizing:border-box; }
+    html,body{ height:100%; }
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      background: radial-gradient(1200px 900px at 15% 10%, rgba(96,165,250,.20), transparent 55%),
+                  radial-gradient(900px 700px at 85% 20%, rgba(110,231,183,.15), transparent 60%),
+                  radial-gradient(1200px 900px at 60% 100%, rgba(251,113,133,.12), transparent 55%),
+                  var(--bg);
+      color:var(--text);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:20px;
+    }
+    .app{
+      width:min(980px, 100%);
+      background: linear-gradient(180deg, rgba(17,26,51,.92), rgba(15,23,48,.92));
+      border: 1px solid var(--stroke);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      overflow:hidden;
+    }
+    header{
+      padding:14px 14px 10px 14px;
+      display:flex;
+      flex-wrap:wrap;
+      gap:10px;
+      align-items:center;
+      justify-content:space-between;
+      border-bottom:1px solid var(--stroke);
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,0));
+    }
+    .title{
+      display:flex; align-items:center; gap:10px;
+      min-width: 260px;
+    }
+    .logo{
+      width:34px; height:34px;
+      border-radius:12px;
+      background: radial-gradient(circle at 30% 20%, rgba(96,165,250,.9), rgba(96,165,250,.35) 55%, rgba(17,26,51,.1) 60%),
+                  radial-gradient(circle at 70% 75%, rgba(110,231,183,.65), rgba(110,231,183,.1) 55%, transparent 62%);
+      border: 1px solid rgba(255,255,255,.14);
+      box-shadow: 0 8px 22px rgba(0,0,0,.25);
+      position:relative;
+    }
+    .logo:after{
+      content:"⛏️";
+      position:absolute;
+      inset:0;
+      display:grid;
+      place-items:center;
+      font-size:18px;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,.3));
+    }
+    h1{
+      margin:0;
+      font-size:15px;
+      letter-spacing:.2px;
+      line-height:1.1;
+    }
+    .subtitle{
+      font-size:12px;
+      color:var(--muted);
+      margin-top:2px;
+    }
+    .controls{
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+      align-items:center;
+      justify-content:flex-end;
+    }
+    .pill{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      padding:8px 10px;
+      background: rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius: 12px;
+      color:var(--text);
+      font-size:13px;
+      user-select:none;
+      backdrop-filter: blur(8px);
+    }
+    .pill strong{ font-weight:700; }
+    .btn, select{
+      height:34px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.06);
+      color: var(--text);
+      padding: 0 12px;
+      font-size: 13px;
+      cursor:pointer;
+      outline:none;
+    }
+    .btn:hover, select:hover{ background: rgba(255,255,255,.09); }
+    .btn:active{ transform: translateY(1px); }
+    .btn.primary{
+      background: rgba(96,165,250,.18);
+      border-color: rgba(96,165,250,.35);
+    }
+    .btn.primary:hover{ background: rgba(96,165,250,.24); }
+    .btn.warn{
+      background: rgba(251,191,36,.14);
+      border-color: rgba(251,191,36,.35);
+    }
+    .btn.warn:hover{ background: rgba(251,191,36,.20); }
+    .btn.toggle-on{
+      background: rgba(110,231,183,.16);
+      border-color: rgba(110,231,183,.35);
+    }
+
+    main{
+      padding: 14px;
+      display:grid;
+      grid-template-columns: 1fr 280px;
+      gap:14px;
+    }
+    @media (max-width: 860px){
+      main{ grid-template-columns: 1fr; }
+    }
+    .board-wrap{
+      background: rgba(0,0,0,.10);
+      border: 1px solid rgba(255,255,255,.10);
+      border-radius: 16px;
+      padding: 12px;
+      overflow:auto;
+    }
+    .board{
+      display:grid;
+      gap: var(--grid-gap);
+      align-content:start;
+      justify-content:start;
+      padding: 6px;
+      border-radius: 14px;
+      background: rgba(255,255,255,.03);
+      border: 1px solid rgba(255,255,255,.08);
+      width: max-content;
+    }
+
+    .cell{
+      width: var(--cell);
+      height: var(--cell);
+      border-radius: var(--cell-radius);
+      border: 1px solid rgba(255,255,255,.10);
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.04));
+      box-shadow: 0 6px 16px rgba(0,0,0,.20);
+      color: transparent;
+      font-weight: 800;
+      cursor: pointer;
+      position: relative;
+      display:grid;
+      place-items:center;
+      transition: transform .06s ease, filter .12s ease, background .12s ease, border-color .12s ease;
+      user-select:none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .cell:focus-visible{
+      outline: 2px solid rgba(96,165,250,.55);
+      outline-offset: 2px;
+    }
+    .cell:hover{ filter: brightness(1.06); }
+    .cell:active{ transform: translateY(1px) scale(.99); }
+
+    .cell.revealed{
+      cursor: default;
+      background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border-color: rgba(255,255,255,.12);
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,.22), 0 8px 18px rgba(0,0,0,.12);
+      color: var(--text);
+    }
+    .cell.flagged{
+      color: var(--text);
+    }
+    .cell.flagged::after{
+      content:"🚩";
+      position:absolute;
+      inset:0;
+      display:grid;
+      place-items:center;
+      font-size: 16px;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,.35));
+    }
+    .cell.disarmed.revealed{
+      background: linear-gradient(180deg, rgba(110,231,183,.14), rgba(255,255,255,.02));
+      border-color: rgba(110,231,183,.35);
+    }
+    .cell.disarmed.revealed::after{
+      content:"⚡";
+      position:absolute;
+      inset:0;
+      display:grid;
+      place-items:center;
+      font-size: 16px;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,.35));
+    }
+    .cell.mine.revealed{
+      background: linear-gradient(180deg, rgba(251,113,133,.16), rgba(255,255,255,.02));
+      border-color: rgba(251,113,133,.40);
+    }
+    .cell.mine.revealed::after{
+      content:"💣";
+      position:absolute;
+      inset:0;
+      display:grid;
+      place-items:center;
+      font-size: 16px;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,.35));
+    }
+
+    /* number colors */
+    .n1{ color:#93c5fd; }
+    .n2{ color:#6ee7b7; }
+    .n3{ color:#fca5a5; }
+    .n4{ color:#c4b5fd; }
+    .n5{ color:#fdba74; }
+    .n6{ color:#67e8f9; }
+    .n7{ color:#f9a8d4; }
+    .n8{ color:#e5e7eb; }
+
+    .scan-badge{
+      position:absolute;
+      inset:auto 4px 4px 4px;
+      height: 16px;
+      border-radius: 10px;
+      background: rgba(96,165,250,.20);
+      border: 1px solid rgba(96,165,250,.35);
+      font-size: 11px;
+      letter-spacing:.2px;
+      color: var(--text);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      pointer-events:none;
+      opacity:0;
+      transform: translateY(4px);
+      transition: opacity .15s ease, transform .15s ease;
+    }
+    .cell.scanned .scan-badge{
+      opacity:1;
+      transform: translateY(0);
+    }
+
+    .side{
+      background: rgba(0,0,0,.10);
+      border: 1px solid rgba(255,255,255,.10);
+      border-radius: 16px;
+      padding: 12px;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      min-height: 220px;
+    }
+    .side h2{
+      margin:0;
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing:.2px;
+      text-transform: uppercase;
+    }
+    .card{
+      padding: 10px;
+      border-radius: 14px;
+      background: rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.10);
+    }
+    .row{
+      display:flex; align-items:center; justify-content:space-between;
+      gap:10px;
+      font-size: 13px;
+      color: var(--muted);
+      margin: 6px 0;
+    }
+    .row b{ color: var(--text); }
+    .status{
+      font-size: 13px;
+      line-height: 1.35;
+      color: var(--text);
+    }
+    .status .good{ color: var(--good); font-weight:700; }
+    .status .warn{ color: var(--warn); font-weight:700; }
+    .status .bad{ color: var(--bad); font-weight:700; }
+    .kbd{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.22);
+      color: var(--text);
+    }
+    .tiny{
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .hr{
+      height:1px;
+      background: rgba(255,255,255,.10);
+      margin: 6px 0;
+    }
+    .toast{
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(17,26,51,.92);
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: 0 12px 30px rgba(0,0,0,.35);
+      font-size: 13px;
+      color: var(--text);
+      opacity: 0;
+      pointer-events:none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .toast.show{
+      opacity: 1;
+      transform: translateX(-50%) translateY(-2px);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>Minesweeper: Salvage Mode</h1>
+          <div class="subtitle">A twist: mines can be disarmed with shields + a limited pulse scan.</div>
+        </div>
+      </div>
+
+      <div class="controls" role="group" aria-label="Top controls">
+        <div class="pill" title="Mines remaining estimate (mines minus flags)">
+          💣 <strong id="minesLeft">0</strong>
+        </div>
+        <div class="pill" title="Flags placed">
+          🚩 <strong id="flags">0</strong>
+        </div>
+        <div class="pill" title="Shields (clicking a mine consumes one and disarms it)">
+          🛡️ <strong id="shields">0</strong>
+        </div>
+        <div class="pill" title="Timer">
+          ⏱️ <strong id="time">0</strong>s
+        </div>
+
+        <select id="difficulty" aria-label="Difficulty">
+          <option value="easy">Easy (9×9, 10)</option>
+          <option value="medium" selected>Medium (16×16, 40)</option>
+          <option value="hard">Hard (30×16, 99)</option>
+        </select>
+
+        <button class="btn primary" id="newGame">New Game</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="board-wrap">
+        <div id="board" class="board" role="grid" aria-label="Minesweeper board"></div>
+      </div>
+
+      <aside class="side" aria-label="Game info">
+        <h2>Tools</h2>
+
+        <div class="card">
+          <button class="btn warn" id="scanBtn" style="width:100%">
+            Pulse Scan (<span id="pulses">3</span>)
+          </button>
+          <div class="tiny" style="margin-top:8px">
+            Click <b>Pulse Scan</b>, then click a tile to scan its 3×3 area. You’ll see how many mines are in that area,
+            without revealing anything.
+          </div>
+        </div>
+
+        <div class="card">
+          <button class="btn" id="flagModeBtn" style="width:100%">
+            Touch Mode: <span id="touchMode">Reveal</span>
+          </button>
+          <div class="tiny" style="margin-top:8px">
+            On desktop: left-click reveals, right-click flags.<br/>
+            On touch: tap uses the current mode (Reveal/Flag).
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row"><span>Status</span><b id="status">Ready</b></div>
+          <div class="hr"></div>
+          <div class="status" id="statusText">
+            <span class="good">Twist:</span> You start with shields. Clicking a mine <em>spends a shield</em> and
+            <em>disarms</em> that mine instead of ending the game.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="tiny">
+            <b>Shortcuts</b><br/>
+            <span class="kbd">F</span> flag/unflag focused tile ·
+            <span class="kbd">Enter</span>/<span class="kbd">Space</span> reveal ·
+            <span class="kbd">N</span> new game ·
+            <span class="kbd">S</span> pulse scan
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const elBoard = document.getElementById('board');
+  const elMinesLeft = document.getElementById('minesLeft');
+  const elFlags = document.getElementById('flags');
+  const elShields = document.getElementById('shields');
+  const elTime = document.getElementById('time');
+  const elStatus = document.getElementById('status');
+  const elStatusText = document.getElementById('statusText');
+  const elDifficulty = document.getElementById('difficulty');
+  const elNewGame = document.getElementById('newGame');
+  const elScanBtn = document.getElementById('scanBtn');
+  const elPulses = document.getElementById('pulses');
+  const elFlagModeBtn = document.getElementById('flagModeBtn');
+  const elTouchMode = document.getElementById('touchMode');
+  const elToast = document.getElementById('toast');
+
+  const DIFFS = {
+    easy:   { rows: 9,  cols: 9,  mines: 10, shields: 2, pulses: 3, cell: 34 },
+    medium: { rows: 16, cols: 16, mines: 40, shields: 2, pulses: 3, cell: 32 },
+    hard:   { rows: 16, cols: 30, mines: 99, shields: 1, pulses: 2, cell: 28 },
+  };
+
+  const state = {
+    rows: 16, cols: 16, minesTotal: 40,
+    grid: [],
+    firstMove: true,
+    startedAt: null,
+    timerId: null,
+    timeSec: 0,
+    gameOver: false,
+    win: false,
+    flags: 0,
+    shields: 2,
+    pulses: 3,
+    scanMode: false,
+    touchMode: 'reveal', // 'reveal'|'flag'
+  };
+
+  function toast(msg){
+    elToast.textContent = msg;
+    elToast.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(()=> elToast.classList.remove('show'), 1400);
+  }
+
+  function idx(r,c){ return r * state.cols + c; }
+  function rc(i){ return [Math.floor(i / state.cols), i % state.cols]; }
+
+  function inBounds(r,c){ return r>=0 && c>=0 && r<state.rows && c<state.cols; }
+
+  function neighbors(i){
+    const [r,c] = rc(i);
+    const out = [];
+    for (let dr=-1; dr<=1; dr++){
+      for (let dc=-1; dc<=1; dc++){
+        if (dr===0 && dc===0) continue;
+        const rr = r+dr, cc = c+dc;
+        if (inBounds(rr,cc)) out.push(idx(rr,cc));
+      }
+    }
+    return out;
+  }
+
+  function resetTimer(){
+    if (state.timerId) clearInterval(state.timerId);
+    state.timerId = null;
+    state.startedAt = null;
+    state.timeSec = 0;
+    elTime.textContent = '0';
+  }
+  function startTimer(){
+    if (state.timerId) return;
+    state.startedAt = Date.now();
+    state.timerId = setInterval(()=>{
+      state.timeSec = Math.floor((Date.now() - state.startedAt)/1000);
+      elTime.textContent = String(state.timeSec);
+    }, 250);
+  }
+
+  function setStatus(label, text, mood){
+    elStatus.textContent = label;
+    elStatusText.innerHTML = text || '';
+    if (mood === 'good') elStatus.style.color = 'var(--good)';
+    else if (mood === 'warn') elStatus.style.color = 'var(--warn)';
+    else if (mood === 'bad') elStatus.style.color = 'var(--bad)';
+    else elStatus.style.color = 'var(--text)';
+  }
+
+  function newGrid(){
+    state.grid = Array.from({length: state.rows * state.cols}, () => ({
+      mine: false,
+      revealed: false,
+      flagged: false,
+      disarmed: false,
+      adjacent: 0,
+      scanned: false,
+    }));
+  }
+
+  function placeMines(excludeSet){
+    // Place mines randomly, excluding the first-click cell and its neighbors (excludeSet).
+    const total = state.rows * state.cols;
+    const candidates = [];
+    for (let i=0;i<total;i++){
+      if (!excludeSet.has(i)) candidates.push(i);
+    }
+    // Fisher-Yates shuffle (partial)
+    for (let i=candidates.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    for (let i=0;i<state.minesTotal;i++){
+      const p = candidates[i];
+      state.grid[p].mine = true;
+    }
+  }
+
+  function recomputeAdjacency(){
+    for (const cell of state.grid) cell.adjacent = 0;
+    for (let i=0;i<state.grid.length;i++){
+      if (!state.grid[i].mine) continue;
+      for (const n of neighbors(i)) state.grid[n].adjacent++;
+    }
+  }
+
+  function updateCounters(){
+    state.flags = state.grid.reduce((a,c)=>a + (c.flagged?1:0), 0);
+    elFlags.textContent = String(state.flags);
+    elShields.textContent = String(state.shields);
+    elPulses.textContent = String(state.pulses);
+
+    // "mines left" is an estimate: remaining mines minus flags (clamped)
+    const minesNow = state.grid.reduce((a,c)=>a + (c.mine?1:0), 0);
+    elMinesLeft.textContent = String(Math.max(0, minesNow - state.flags));
+  }
+
+  function cellAria(i){
+    const c = state.grid[i];
+    const [r,co] = rc(i);
+    const pos = `Row ${r+1}, Column ${co+1}`;
+    if (c.revealed){
+      if (c.mine) return `${pos}, mine`;
+      if (c.disarmed) return `${pos}, disarmed mine`;
+      if (c.adjacent === 0) return `${pos}, clear`;
+      return `${pos}, ${c.adjacent}`;
+    }
+    if (c.flagged) return `${pos}, flagged`;
+    return `${pos}, unrevealed`;
+  }
+
+  function renderBoard(){
+    // Update cell size for diff
+    document.documentElement.style.setProperty('--cell', `${DIFFS[elDifficulty.value].cell}px`);
+
+    elBoard.style.gridTemplateColumns = `repeat(${state.cols}, var(--cell))`;
+    elBoard.style.gridTemplateRows = `repeat(${state.rows}, var(--cell))`;
+
+    elBoard.innerHTML = '';
+    for (let i=0;i<state.grid.length;i++){
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cell';
+      btn.dataset.i = String(i);
+      btn.setAttribute('role','gridcell');
+      btn.setAttribute('aria-label', cellAria(i));
+      btn.title = '';
+
+      const badge = document.createElement('div');
+      badge.className = 'scan-badge';
+      badge.textContent = '';
+      btn.appendChild(badge);
+
+      // pointer events
+      btn.addEventListener('contextmenu', (e)=>{
+        e.preventDefault();
+        if (state.gameOver) return;
+        toggleFlag(i);
+      });
+
+      // Click (mouse)
+      btn.addEventListener('click', (e)=>{
+        if (state.gameOver) return;
+        // If scan mode, click is scan (unless already revealed)
+        if (state.scanMode){
+          tryScan(i);
+          return;
+        }
+        // Normal click reveals
+        reveal(i);
+      });
+
+      // Touch: allow long-press to flag if not in "flag mode"
+      let pressT = null;
+      btn.addEventListener('pointerdown', (e)=>{
+        if (e.pointerType !== 'touch') return;
+        if (state.gameOver) return;
+        // If scan mode, let click handle it (don’t long press).
+        if (state.scanMode) return;
+
+        pressT = setTimeout(()=>{
+          pressT = null;
+          if (state.touchMode === 'reveal'){
+            // long press flags
+            toggleFlag(i);
+            toast('Flag toggled');
+          }
+        }, 380);
+      });
+      btn.addEventListener('pointerup', (e)=>{
+        if (e.pointerType !== 'touch') return;
+        if (pressT){
+          clearTimeout(pressT);
+          pressT = null;
+          // short tap uses current mode
+          if (state.gameOver) return;
+          if (state.scanMode) { tryScan(i); return; }
+          if (state.touchMode === 'flag') toggleFlag(i);
+          else reveal(i);
+        }
+      });
+      btn.addEventListener('pointercancel', ()=>{ if (pressT){ clearTimeout(pressT); pressT=null; } });
+
+      // Keyboard
+      btn.addEventListener('keydown', (e)=>{
+        if (state.gameOver) return;
+        if (e.key.toLowerCase() === 'f'){
+          e.preventDefault();
+          toggleFlag(i);
+        } else if (e.key === 'Enter' || e.key === ' '){
+          e.preventDefault();
+          if (state.scanMode) tryScan(i);
+          else reveal(i);
+        }
+      });
+
+      elBoard.appendChild(btn);
+    }
+    paintAll();
+  }
+
+  function paintCell(i){
+    const btn = elBoard.querySelector(`.cell[data-i="${i}"]`);
+    if (!btn) return;
+    const c = state.grid[i];
+
+    btn.classList.toggle('revealed', c.revealed);
+    btn.classList.toggle('flagged', c.flagged);
+    btn.classList.toggle('disarmed', c.disarmed);
+    btn.classList.toggle('mine', c.mine);
+    btn.classList.toggle('scanned', c.scanned);
+
+    // Reset number classes
+    for (let k=1;k<=8;k++) btn.classList.remove(`n${k}`);
+    btn.textContent = ''; // will re-add badge after
+    const badge = document.createElement('div');
+    badge.className = 'scan-badge';
+    badge.textContent = c.scanned ? (btn.dataset.scanText || '') : '';
+    btn.appendChild(badge);
+
+    if (c.revealed && !c.mine && !c.disarmed && c.adjacent > 0){
+      btn.textContent = String(c.adjacent);
+      btn.classList.add(`n${c.adjacent}`);
+      btn.appendChild(badge);
+    }
+
+    // aria update
+    btn.setAttribute('aria-label', cellAria(i));
+
+    // Disable interaction on revealed cells for mouse (still focusable)
+    if (c.revealed){
+      btn.style.cursor = 'default';
+    } else {
+      btn.style.cursor = 'pointer';
+    }
+  }
+
+  function paintAll(){
+    for (let i=0;i<state.grid.length;i++) paintCell(i);
+    updateCounters();
+  }
+
+  function initOnFirstMove(firstIndex){
+    const excl = new Set([firstIndex, ...neighbors(firstIndex)]);
+    placeMines(excl);
+    recomputeAdjacency();
+    state.firstMove = false;
+    startTimer();
+    setStatus('In progress', `<span class="good">Shields up.</span> Clear all safe tiles (or disarm mines) to win.`, 'good');
+  }
+
+  function floodFrom(start){
+    const q = [start];
+    const seen = new Set([start]);
+    while (q.length){
+      const i = q.shift();
+      const c = state.grid[i];
+      for (const n of neighbors(i)){
+        const cn = state.grid[n];
+        if (cn.revealed || cn.flagged) continue;
+        if (cn.mine) continue;
+        cn.revealed = true;
+        cn.disarmed = cn.disarmed && !cn.mine;
+        paintCell(n);
+        if (cn.adjacent === 0 && !seen.has(n)){
+          seen.add(n);
+          q.push(n);
+        }
+      }
+    }
+  }
+
+  function chord(i){
+    const c = state.grid[i];
+    if (!c.revealed || c.adjacent === 0) return false;
+    const neigh = neighbors(i);
+    const flaggedCount = neigh.reduce((a,n)=> a + (state.grid[n].flagged ? 1 : 0), 0);
+    if (flaggedCount !== c.adjacent) return false;
+
+    // Reveal all unflagged neighbors
+    for (const n of neigh){
+      if (!state.grid[n].flagged && !state.grid[n].revealed){
+        reveal(n, /*fromChord*/true);
+        if (state.gameOver) break;
+      }
+    }
+    return true;
+  }
+
+  function reveal(i, fromChord=false){
+    const c = state.grid[i];
+    if (c.revealed) {
+      // clicking a revealed number can chord
+      if (!fromChord) chord(i);
+      return;
+    }
+    if (c.flagged) return;
+
+    if (state.firstMove) initOnFirstMove(i);
+
+    // If it's a mine: Salvage Mode twist
+    if (c.mine){
+      if (state.shields > 0){
+        state.shields--;
+        c.mine = false;
+        c.disarmed = true;
+        c.revealed = true;
+        recomputeAdjacency();
+
+        // If this makes it empty-ish, flood
+        if (c.adjacent === 0) floodFrom(i);
+
+        paintAll();
+        toast('Shield spent: mine disarmed!');
+        setStatus('In progress', `<span class="warn">Zap!</span> You disarmed a mine. Shields left: <b>${state.shields}</b>.`, 'warn');
+        checkWin();
+      } else {
+        // Lose
+        c.revealed = true;
+        revealAllMines();
+        endGame(false);
+      }
+      return;
+    }
+
+    // Safe reveal
+    c.revealed = true;
+    paintCell(i);
+
+    if (c.adjacent === 0) floodFrom(i);
+
+    checkWin();
+  }
+
+  function toggleFlag(i){
+    const c = state.grid[i];
+    if (c.revealed) return;
+    c.flagged = !c.flagged;
+    paintCell(i);
+    updateCounters();
+    checkWin(); // allows "win" if all safe are revealed regardless of flags, but cheap to check
+  }
+
+  function revealAllMines(){
+    for (let i=0;i<state.grid.length;i++){
+      const c = state.grid[i];
+      if (c.mine) c.revealed = true;
+    }
+    paintAll();
+  }
+
+  function endGame(win){
+    state.gameOver = true;
+    state.win = win;
+    if (state.timerId) clearInterval(state.timerId);
+    state.timerId = null;
+
+    if (win){
+      setStatus('Victory', `<span class="good">All clear.</span> Time: <b>${state.timeSec}s</b>. Disarmed mines count as safe tiles now.`, 'good');
+      toast('Victory! ✅');
+    } else {
+      setStatus('Boom', `<span class="bad">No shields left.</span> A mine ended the run. Press <b>New Game</b> to try again.`, 'bad');
+      toast('Boom. 💥');
+    }
+  }
+
+  function checkWin(){
+    if (state.gameOver) return;
+    // Win if every non-mine cell is revealed (disarmed mines are non-mine now)
+    for (const c of state.grid){
+      if (!c.mine && !c.revealed) return;
+    }
+    endGame(true);
+  }
+
+  function countMinesIn3x3(center){
+    const [r,c] = rc(center);
+    let count = 0;
+    for (let dr=-1; dr<=1; dr++){
+      for (let dc=-1; dc<=1; dc++){
+        const rr = r+dr, cc = c+dc;
+        if (!inBounds(rr,cc)) continue;
+        if (state.grid[idx(rr,cc)].mine) count++;
+      }
+    }
+    return count;
+  }
+
+  function tryScan(i){
+    if (state.gameOver) return;
+    if (state.pulses <= 0){
+      toast('No pulses left.');
+      state.scanMode = false;
+      elScanBtn.classList.remove('toggle-on');
+      return;
+    }
+    const c = state.grid[i];
+    if (c.revealed){
+      toast('Scan an unrevealed tile.');
+      state.scanMode = false;
+      elScanBtn.classList.remove('toggle-on');
+      return;
+    }
+    if (state.firstMove){
+      // Let scanning pre-first-move be allowed, but it doesn't place mines yet — that would be misleading.
+      toast('Make your first reveal before scanning.');
+      state.scanMode = false;
+      elScanBtn.classList.remove('toggle-on');
+      return;
+    }
+
+    state.pulses--;
+    const mines = countMinesIn3x3(i);
+
+    // mark the clicked tile with a small badge
+    c.scanned = true;
+    const btn = elBoard.querySelector(`.cell[data-i="${i}"]`);
+    if (btn) btn.dataset.scanText = `${mines} in 3×3`;
+    paintCell(i);
+    updateCounters();
+
+    toast(`Pulse scan: ${mines} mine(s) in 3×3`);
+
+    // auto clear scanned badge after a bit
+    setTimeout(()=>{
+      c.scanned = false;
+      if (btn) btn.dataset.scanText = '';
+      paintCell(i);
+    }, 1600);
+
+    state.scanMode = false;
+    elScanBtn.classList.remove('toggle-on');
+  }
+
+  function applyDifficulty(key){
+    const d = DIFFS[key] || DIFFS.medium;
+    state.rows = d.rows;
+    state.cols = d.cols;
+    state.minesTotal = d.mines;
+    state.shields = d.shields;
+    state.pulses = d.pulses;
+
+    state.firstMove = true;
+    state.gameOver = false;
+    state.win = false;
+    state.scanMode = false;
+
+    resetTimer();
+    newGrid();
+    recomputeAdjacency(); // all zeros
+    updateCounters();
+
+    setStatus('Ready',
+      `<span class="good">Twist:</span> You have <b>${state.shields}</b> shield(s).
+      Clicking a mine <em>spends a shield</em> and <em>disarms</em> it instead of ending the game.
+      You also have <b>${state.pulses}</b> pulse scan(s).`,
+      'good'
+    );
+
+    elScanBtn.classList.remove('toggle-on');
+    renderBoard();
+  }
+
+  // UI handlers
+  elNewGame.addEventListener('click', ()=> applyDifficulty(elDifficulty.value));
+  elDifficulty.addEventListener('change', ()=> applyDifficulty(elDifficulty.value));
+
+  elScanBtn.addEventListener('click', ()=>{
+    if (state.gameOver) return;
+    if (state.pulses <= 0){
+      toast('No pulses left.');
+      return;
+    }
+    if (state.firstMove){
+      toast('Reveal once before scanning.');
+      return;
+    }
+    state.scanMode = !state.scanMode;
+    elScanBtn.classList.toggle('toggle-on', state.scanMode);
+    toast(state.scanMode ? 'Scan mode: click a tile.' : 'Scan cancelled.');
+  });
+
+  elFlagModeBtn.addEventListener('click', ()=>{
+    state.touchMode = (state.touchMode === 'reveal') ? 'flag' : 'reveal';
+    elTouchMode.textContent = state.touchMode === 'reveal' ? 'Reveal' : 'Flag';
+    elFlagModeBtn.classList.toggle('toggle-on', state.touchMode === 'flag');
+    toast(`Touch mode: ${state.touchMode}`);
+  });
+
+  // Global keyboard shortcuts
+  window.addEventListener('keydown', (e)=>{
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'n'){
+      e.preventDefault();
+      applyDifficulty(elDifficulty.value);
+    } else if (k === 's'){
+      e.preventDefault();
+      elScanBtn.click();
+    }
+  });
+
+  // Prevent accidental context menu on board wrap
+  document.querySelector('.board-wrap').addEventListener('contextmenu', (e)=> e.preventDefault());
+
+  // Start
+  applyDifficulty(elDifficulty.value);
+})();
+</script>
+</body>
+</html>

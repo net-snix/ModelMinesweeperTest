@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cursed Minesweeper — Fog of War Edition</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Creepster&family=Inter:wght@400;600;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #0a0a12;
+    font-family: 'Inter', sans-serif;
+    color: #e0e0e0;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Animated fog background */
+  body::before, body::after {
+    content: '';
+    position: fixed;
+    top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    pointer-events: none;
+    z-index: 0;
+  }
+  body::before {
+    background: radial-gradient(ellipse at 30% 50%, rgba(50,20,80,0.3), transparent 60%),
+                radial-gradient(ellipse at 70% 50%, rgba(20,50,80,0.3), transparent 60%);
+    animation: fogDrift 20s ease-in-out infinite alternate;
+  }
+  body::after {
+    background: radial-gradient(ellipse at 50% 30%, rgba(80,20,40,0.15), transparent 50%);
+    animation: fogDrift2 15s ease-in-out infinite alternate;
+  }
+
+  @keyframes fogDrift {
+    from { transform: translate(0, 0) rotate(0deg); }
+    to   { transform: translate(3%, 2%) rotate(2deg); }
+  }
+  @keyframes fogDrift2 {
+    from { transform: translate(0, 0) rotate(0deg); }
+    to   { transform: translate(-2%, 3%) rotate(-1deg); }
+  }
+
+  #game-wrapper {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  h1 {
+    font-family: 'Creepster', cursive;
+    font-size: 2.4rem;
+    color: #c084fc;
+    text-shadow: 0 0 20px rgba(192,132,252,0.5), 0 0 40px rgba(192,132,252,0.2);
+    letter-spacing: 2px;
+  }
+  h1 span { color: #f87171; }
+
+  /* Top bar */
+  .top-bar {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .stat-box {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    padding: 8px 16px;
+    text-align: center;
+    min-width: 100px;
+  }
+  .stat-box .label { font-size: 0.7rem; text-transform: uppercase; color: #888; letter-spacing: 1px; }
+  .stat-box .value { font-size: 1.3rem; font-weight: 700; margin-top: 2px; }
+  .stat-box .value.skulls { color: #f87171; }
+  .stat-box .value.timer { color: #60a5fa; }
+  .stat-box .value.oracles { color: #a78bfa; }
+
+  /* Curse meter */
+  .curse-meter-container {
+    width: 100%;
+    max-width: 480px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .curse-meter-container .curse-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    color: #888;
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+  .curse-bar-bg {
+    flex: 1;
+    height: 10px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .curse-bar-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 5px;
+    background: linear-gradient(90deg, #22c55e, #eab308, #f87171, #dc2626);
+    transition: width 0.5s ease;
+    box-shadow: 0 0 8px rgba(248,113,113,0.5);
+  }
+  .curse-value {
+    font-size: 0.85rem;
+    font-weight: 700;
+    min-width: 36px;
+    text-align: right;
+    color: #f87171;
+  }
+
+  /* Difficulty selector */
+  .difficulty-bar {
+    display: flex;
+    gap: 8px;
+  }
+  .diff-btn {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #ccc;
+    padding: 6px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-family: 'Inter', sans-serif;
+    transition: all 0.2s;
+  }
+  .diff-btn:hover { background: rgba(192,132,252,0.15); border-color: #c084fc; color: #fff; }
+  .diff-btn.active { background: rgba(192,132,252,0.25); border-color: #c084fc; color: #fff; font-weight: 700; }
+
+  /* Oracle peek button */
+  .oracle-btn {
+    background: linear-gradient(135deg, rgba(167,139,250,0.25), rgba(192,132,252,0.15));
+    border: 1px solid #a78bfa;
+    color: #d8b4fe;
+    padding: 8px 20px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    transition: all 0.2s;
+    text-shadow: 0 0 10px rgba(167,139,250,0.5);
+  }
+  .oracle-btn:hover:not(:disabled) {
+    background: linear-gradient(135deg, rgba(167,139,250,0.4), rgba(192,132,252,0.3));
+    transform: scale(1.05);
+  }
+  .oracle-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .oracle-btn.active {
+    background: linear-gradient(135deg, rgba(167,139,250,0.6), rgba(236,72,153,0.4));
+    border-color: #e879f9;
+    color: #fff;
+    animation: oraclePulse 1s ease-in-out infinite;
+  }
+  @keyframes oraclePulse {
+    0%, 100% { box-shadow: 0 0 8px rgba(167,139,250,0.4); }
+    50% { box-shadow: 0 0 20px rgba(232,121,249,0.6); }
+  }
+
+  /* Board */
+  #board {
+    display: grid;
+    gap: 2px;
+    background: rgba(255,255,255,0.03);
+    border: 2px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 6px;
+    position: relative;
+  }
+
+  .cell {
+    width: 36px; height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    font-weight: 700;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .cell.hidden {
+    background: linear-gradient(145deg, #1e1b2e, #16132a);
+    border: 1px solid rgba(255,255,255,0.08);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .cell.hidden:hover {
+    background: linear-gradient(145deg, #2a2545, #201c38);
+    border-color: rgba(192,132,252,0.3);
+    box-shadow: 0 0 12px rgba(192,132,252,0.15);
+  }
+  .cell.hidden.oracle-hover {
+    border-color: rgba(232,121,249,0.6) !important;
+    box-shadow: 0 0 16px rgba(232,121,249,0.3) !important;
+  }
+
+  .cell.revealed {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.04);
+    cursor: default;
+  }
+  .cell.revealed-anim {
+    animation: revealPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes revealPop {
+    0%   { transform: scale(0.7); opacity: 0.5; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  .cell.flagged::after {
+    content: '🚩';
+    font-size: 1.1rem;
+  }
+
+  .cell.mine-hit {
+    background: rgba(220,38,38,0.3) !important;
+    border-color: rgba(220,38,38,0.5) !important;
+    animation: skullShake 0.5s ease;
+  }
+  @keyframes skullShake {
+    0%, 100% { transform: translate(0); }
+    20% { transform: translate(-3px, 2px); }
+    40% { transform: translate(3px, -2px); }
+    60% { transform: translate(-2px, -1px); }
+    80% { transform: translate(2px, 1px); }
+  }
+
+  .cell .mine-icon { font-size: 1.2rem; }
+
+  /* Number colors */
+  .cell .n1 { color: #60a5fa; }
+  .cell .n2 { color: #4ade80; }
+  .cell .n3 { color: #f87171; }
+  .cell .n4 { color: #a78bfa; }
+  .cell .n5 { color: #f59e0b; }
+  .cell .n6 { color: #2dd4bf; }
+  .cell .n7 { color: #f472b6; }
+  .cell .n8 { color: #94a3b8; }
+
+  /* Lightning flash overlay */
+  .lightning-flash {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 100;
+    background: rgba(192,132,252,0.08);
+    opacity: 0;
+  }
+  .lightning-flash.active {
+    animation: flashBang 0.3s ease-out;
+  }
+  @keyframes flashBang {
+    0%   { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* Modal overlay */
+  .modal-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .modal-overlay.show { opacity: 1; pointer-events: all; }
+  .modal {
+    background: #1a1728;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 20px;
+    padding: 40px;
+    text-align: center;
+    max-width: 380px;
+    transform: scale(0.9);
+    transition: transform 0.3s;
+  }
+  .modal-overlay.show .modal { transform: scale(1); }
+  .modal h2 { font-family: 'Creepster', cursive; font-size: 2rem; margin-bottom: 8px; }
+  .modal p { color: #aaa; margin-bottom: 20px; }
+  .modal .restart-btn {
+    background: linear-gradient(135deg, #7c3aed, #a855f7);
+    color: #fff;
+    border: none;
+    padding: 12px 32px;
+    border-radius: 12px;
+    font-size: 1rem;
+    font-family: 'Inter', sans-serif;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+  .modal .restart-btn:hover { transform: scale(1.05); }
+
+  .win h2 { color: #4ade80; }
+  .lose h2 { color: #f87171; }
+
+  /* Particles container */
+  #particles {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 99;
+  }
+  #particles .particle {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: particleFly 0.8s ease-out forwards;
+  }
+  @keyframes particleFly {
+    0%   { opacity: 1; transform: translate(0,0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0); }
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <h1>Cursed <span>Mine</span>sweeper</h1>
+
+  <div class="difficulty-bar">
+    <button class="diff-btn active" data-diff="easy">Easy (9×9)</button>
+    <button class="diff-btn" data-diff="medium">Medium (16×16)</button>
+    <button class="diff-btn" data-diff="hard">Hard (20×20)</button>
+  </div>
+
+  <div class="top-bar">
+    <div class="stat-box">
+      <div class="label">Skulls Left</div>
+      <div class="value skulls" id="skull-count">10</div>
+    </div>
+    <div class="stat-box">
+      <div class="label">Time</div>
+      <div class="value timer" id="timer">0:00</div>
+    </div>
+    <div class="stat-box">
+      <div class="label">Oracle Peeks</div>
+      <div class="value oracles" id="oracle-count">3</div>
+    </div>
+    <button class="oracle-btn" id="oracle-btn" title="Use an Oracle Peek to safely reveal a cell">🔮 Oracle Peek</button>
+  </div>
+
+  <div class="curse-meter-container">
+    <div class="curse-label">Curse Proximity</div>
+    <div class="curse-bar-bg"><div class="curse-bar-fill" id="curse-fill"></div></div>
+    <div class="curse-value" id="curse-value">0%</div>
+  </div>
+
+  <div id="board"></div>
+</div>
+
+<div class="lightning-flash" id="flash"></div>
+<div id="particles"></div>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal" id="modal-inner">
+    <h2 id="modal-title">Game Over</h2>
+    <p id="modal-msg">You disturbed a cursed skull!</p>
+    <button class="restart-btn" id="modal-restart">Play Again</button>
+  </div>
+</div>
+
+<script>
+  // === CONFIG ===
+  const DIFFICULTIES = {
+    easy:   { rows: 9,  cols: 9,  mines: 10, oracles: 3 },
+    medium: { rows: 16, cols: 16, mines: 40, oracles: 5 },
+    hard:   { rows: 20, cols: 20, mines: 70, oracles: 7 },
+  };
+
+  let difficulty = 'easy';
+  let config = DIFFICULTIES[difficulty];
+  let board = [];         // 2D: { mine, revealed, flagged, adjacentMines }
+  let gameOver = false;
+  let firstClick = true;
+  let timerInterval = null;
+  let seconds = 0;
+  let flagsPlaced = 0;
+  let oraclesLeft = 0;
+  let oracleMode = false;
+  let revealedCount = 0;
+  let totalSafe = 0;
+
+  // DOM refs
+  const boardEl = document.getElementById('board');
+  const skullCountEl = document.getElementById('skull-count');
+  const timerEl = document.getElementById('timer');
+  const oracleCountEl = document.getElementById('oracle-count');
+  const oracleBtn = document.getElementById('oracle-btn');
+  const curseFill = document.getElementById('curse-fill');
+  const curseValue = document.getElementById('curse-value');
+  const flashEl = document.getElementById('flash');
+  const particlesEl = document.getElementById('particles');
+  const modalEl = document.getElementById('modal');
+  const modalInner = document.getElementById('modal-inner');
+  const modalTitle = document.getElementById('modal-title');
+  const modalMsg = document.getElementById('modal-msg');
+  const modalRestart = document.getElementById('modal-restart');
+
+  // === INIT ===
+  function init() {
+    config = DIFFICULTIES[difficulty];
+    board = [];
+    gameOver = false;
+    firstClick = true;
+    seconds = 0;
+    flagsPlaced = 0;
+    revealedCount = 0;
+    totalSafe = config.rows * config.cols - config.mines;
+    oraclesLeft = config.oracles;
+    oracleMode = false;
+
+    clearInterval(timerInterval);
+    timerInterval = null;
+    timerEl.textContent = '0:00';
+    skullCountEl.textContent = config.mines;
+    oracleCountEl.textContent = oraclesLeft;
+    oracleBtn.classList.remove('active');
+    oracleBtn.disabled = false;
+    curseFill.style.width = '0%';
+    curseValue.textContent = '0%';
+    modalEl.classList.remove('show');
+
+    // Create board data
+    for (let r = 0; r < config.rows; r++) {
+      board[r] = [];
+      for (let c = 0; c < config.cols; c++) {
+        board[r][c] = { mine: false, revealed: false, flagged: false, adjacentMines: 0 };
+      }
+    }
+
+    renderBoard();
+  }
+
+  function placeMines(safeR, safeC) {
+    // Place mines avoiding safe cell and its neighbors
+    const forbidden = new Set();
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) {
+        const nr = safeR + dr, nc = safeC + dc;
+        if (nr >= 0 && nr < config.rows && nc >= 0 && nc < config.cols)
+          forbidden.add(nr * config.cols + nc);
+      }
+
+    let placed = 0;
+    while (placed < config.mines) {
+      const r = Math.floor(Math.random() * config.rows);
+      const c = Math.floor(Math.random() * config.cols);
+      const idx = r * config.cols + c;
+      if (!board[r][c].mine && !forbidden.has(idx)) {
+        board[r][c].mine = true;
+        placed++;
+      }
+    }
+
+    // Calc adjacency
+    for (let r = 0; r < config.rows; r++)
+      for (let c = 0; c < config.cols; c++) {
+        if (board[r][c].mine) continue;
+        let count = 0;
+        forNeighbors(r, c, (nr, nc) => { if (board[nr][nc].mine) count++; });
+        board[r][c].adjacentMines = count;
+      }
+  }
+
+  function forNeighbors(r, c, fn) {
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < config.rows && nc >= 0 && nc < config.cols)
+          fn(nr, nc);
+      }
+  }
+
+  // === RENDER ===
+  function renderBoard() {
+    boardEl.innerHTML = '';
+    boardEl.style.gridTemplateColumns = `repeat(${config.cols}, 36px)`;
+
+    for (let r = 0; r < config.rows; r++)
+      for (let c = 0; c < config.cols; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell hidden';
+        cell.dataset.r = r;
+        cell.dataset.c = c;
+
+        cell.addEventListener('click', () => handleClick(r, c));
+        cell.addEventListener('contextmenu', (e) => { e.preventDefault(); handleRightClick(r, c); });
+        cell.addEventListener('mouseenter', () => handleHover(r, c));
+        cell.addEventListener('mouseleave', () => handleHoverEnd(r, c));
+
+        boardEl.appendChild(cell);
+      }
+  }
+
+  function getCellEl(r, c) {
+    return boardEl.children[r * config.cols + c];
+  }
+
+  function updateCell(r, c) {
+    const data = board[r][c];
+    const el = getCellEl(r, c);
+
+    if (data.revealed) {
+      el.className = 'cell revealed revealed-anim';
+      el.innerHTML = '';
+      if (data.mine) {
+        el.innerHTML = '<span class="mine-icon">💀</span>';
+        el.classList.add('mine-hit');
+      } else if (data.adjacentMines > 0) {
+        el.innerHTML = `<span class="n${data.adjacentMines}">${data.adjacentMines}</span>`;
+      }
+    } else if (data.flagged) {
+      el.className = 'cell hidden flagged';
+    } else {
+      el.className = 'cell hidden';
+    }
+  }
+
+  // === GAME LOGIC ===
+  function handleClick(r, c) {
+    if (gameOver) return;
+    const data = board[r][c];
+    if (data.revealed || data.flagged) return;
+
+    if (firstClick) {
+      firstClick = false;
+      placeMines(r, c);
+      startTimer();
+    }
+
+    // Oracle mode — safe reveal
+    if (oracleMode) {
+      oracleMode = false;
+      oracleBtn.classList.remove('active');
+      oraclesLeft--;
+      oracleCountEl.textContent = oraclesLeft;
+      if (oraclesLeft <= 0) oracleBtn.disabled = true;
+
+      // If mine, just flag it automatically!
+      if (data.mine) {
+        data.flagged = true;
+        flagsPlaced++;
+        skullCountEl.textContent = config.mines - flagsPlaced;
+        updateCell(r, c);
+        spawnParticles(getCellEl(r, c), '#a78bfa');
+        flashScreen();
+      } else {
+        revealCell(r, c);
+      }
+      updateCurseMeter(r, c);
+      checkWin();
+      return;
+    }
+
+    if (data.mine) {
+      // BOOM
+      data.revealed = true;
+      updateCell(r, c);
+      endGame(false);
+      return;
+    }
+
+    revealCell(r, c);
+    updateCurseMeter(r, c);
+    checkWin();
+  }
+
+  function revealCell(r, c) {
+    const data = board[r][c];
+    if (data.revealed || data.flagged || data.mine) return;
+    data.revealed = true;
+    revealedCount++;
+    updateCell(r, c);
+
+    if (data.adjacentMines === 0) {
+      // Chain reaction
+      setTimeout(() => {
+        forNeighbors(r, c, (nr, nc) => revealCell(nr, nc));
+      }, 30);
+    }
+  }
+
+  function handleRightClick(r, c) {
+    if (gameOver) return;
+    const data = board[r][c];
+    if (data.revealed) return;
+
+    data.flagged = !data.flagged;
+    flagsPlaced += data.flagged ? 1 : -1;
+    skullCountEl.textContent = config.mines - flagsPlaced;
+    updateCell(r, c);
+  }
+
+  // === CURSE METER ===
+  function updateCurseMeter(r, c) {
+    // Calculate proximity: how many mines neighbor recently revealed cells
+    // We average the adjacentMines of the last revealed cell for dramatic effect
+    let maxAdj = 0;
+    // Check the vicinity in a radius-2 area
+    for (let dr = -2; dr <= 2; dr++)
+      for (let dc = -2; dc <= 2; dc++) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < config.rows && nc >= 0 && nc < config.cols) {
+          if (board[nr][nc].mine && !board[nr][nc].flagged) {
+            const dist = Math.max(Math.abs(dr), Math.abs(dc));
+            const threat = dist === 0 ? 100 : dist === 1 ? 80 : 40;
+            maxAdj = Math.max(maxAdj, threat);
+          }
+        }
+      }
+
+    curseFill.style.width = maxAdj + '%';
+    curseValue.textContent = maxAdj + '%';
+
+    // Color the value
+    if (maxAdj >= 70) curseValue.style.color = '#ef4444';
+    else if (maxAdj >= 40) curseValue.style.color = '#eab308';
+    else curseValue.style.color = '#4ade80';
+  }
+
+  // === HOVER ===
+  function handleHover(r, c) {
+    if (oracleMode && !board[r][c].revealed && !board[r][c].flagged) {
+      getCellEl(r, c).classList.add('oracle-hover');
+    }
+  }
+  function handleHoverEnd(r, c) {
+    getCellEl(r, c).classList.remove('oracle-hover');
+  }
+
+  // === ORACLE ===
+  oracleBtn.addEventListener('click', () => {
+    if (gameOver || oraclesLeft <= 0) return;
+    oracleMode = !oracleMode;
+    oracleBtn.classList.toggle('active', oracleMode);
+  });
+
+  // === TIMER ===
+  function startTimer() {
+    timerInterval = setInterval(() => {
+      seconds++;
+      const m = Math.floor(seconds / 60);
+      const s = seconds % 60;
+      timerEl.textContent = `${m}:${s.toString().padStart(2, '0')}`;
+    }, 1000);
+  }
+
+  // === WIN / LOSE ===
+  function checkWin() {
+    if (revealedCount >= totalSafe) {
+      endGame(true);
+    }
+  }
+
+  function endGame(won) {
+    gameOver = true;
+    clearInterval(timerInterval);
+
+    if (!won) {
+      // Reveal all mines
+      for (let r = 0; r < config.rows; r++)
+        for (let c = 0; c < config.cols; c++)
+          if (board[r][c].mine && !board[r][c].revealed) {
+            board[r][c].revealed = true;
+            setTimeout(() => updateCell(r, c), Math.random() * 600);
+          }
+    }
+
+    setTimeout(() => {
+      modalInner.className = won ? 'modal win' : 'modal lose';
+      modalTitle.textContent = won ? '🎉 Curse Lifted!' : '💀 Cursed!';
+      modalMsg.textContent = won
+        ? `You cleared all safe cells in ${timerEl.textContent}!`
+        : 'You disturbed a cursed skull! The fog claims another soul...';
+      modalEl.classList.add('show');
+    }, won ? 300 : 800);
+  }
+
+  modalRestart.addEventListener('click', init);
+
+  // === EFFECTS ===
+  function flashScreen() {
+    flashEl.classList.remove('active');
+    void flashEl.offsetWidth;
+    flashEl.classList.add('active');
+  }
+
+  function spawnParticles(el, color) {
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+
+    for (let i = 0; i < 12; i++) {
+      const p = document.createElement('div');
+      p.className = 'particle';
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 30 + Math.random() * 50;
+      const dx = Math.cos(angle) * dist;
+      const dy = Math.sin(angle) * dist;
+      p.style.cssText = `
+        left: ${cx}px; top: ${cy}px;
+        width: ${4 + Math.random() * 4}px; height: ${4 + Math.random() * 4}px;
+        background: ${color};
+        box-shadow: 0 0 6px ${color};
+        --dx: ${dx}px; --dy: ${dy}px;
+      `;
+      particlesEl.appendChild(p);
+      setTimeout(() => p.remove(), 800);
+    }
+  }
+
+  // === DIFFICULTY BUTTONS ===
+  document.querySelectorAll('.diff-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelector('.diff-btn.active').classList.remove('active');
+      btn.classList.add('active');
+      difficulty = btn.dataset.diff;
+      init();
+    });
+  });
+
+  // === START ===
+  init();
+</script>
+
+</body>
+</html>

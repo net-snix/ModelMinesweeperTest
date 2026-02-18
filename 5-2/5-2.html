@@ -1,0 +1,1053 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Minesweeper — Time Bomb Twist</title>
+  <style>
+    :root{
+      --bg:#0f1220;
+      --panel:#171a2b;
+      --panel2:#1f2340;
+      --text:#e7eaf6;
+      --muted:#aab0d6;
+      --accent:#7aa2ff;
+      --good:#42d392;
+      --bad:#ff5c7a;
+      --warn:#ffd166;
+      --tile:#24284a;
+      --tile2:#2d3260;
+      --tileRevealed:#14172a;
+      --tileBorder:#3a3f73;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --radius:16px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:var(--sans);
+      background: radial-gradient(1200px 800px at 20% 10%, #1b2150, var(--bg));
+      color:var(--text);
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:18px;
+    }
+    .app{
+      width:min(980px, 100%);
+      display:grid;
+      grid-template-columns: 320px 1fr;
+      gap:16px;
+    }
+    @media (max-width: 880px){
+      .app{ grid-template-columns: 1fr; }
+    }
+    .card{
+      background: linear-gradient(180deg, var(--panel), #121428);
+      border:1px solid rgba(255,255,255,.06);
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+      overflow:hidden;
+    }
+    .card h1{
+      margin:0;
+      padding:14px 16px 10px;
+      font-size:18px;
+      letter-spacing:.2px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      border-bottom:1px solid rgba(255,255,255,.06);
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,0));
+    }
+    .badge{
+      font-family:var(--mono);
+      font-size:12px;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.12);
+      color:var(--muted);
+      background: rgba(0,0,0,.18);
+      white-space:nowrap;
+    }
+    .panel{
+      padding:14px 16px 16px;
+    }
+    .row{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      align-items:center;
+      margin-bottom:10px;
+    }
+    label{
+      font-size:12px;
+      color:var(--muted);
+      display:block;
+      margin-bottom:6px;
+    }
+    select, button, input[type="range"]{
+      width:100%;
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(0,0,0,.18);
+      color:var(--text);
+      padding:10px 12px;
+      outline:none;
+      font-family:var(--sans);
+    }
+    input[type="range"]{ padding:10px 10px; }
+    .btn{
+      cursor:pointer;
+      user-select:none;
+      transition: transform .05s ease, background .2s ease, border-color .2s ease;
+    }
+    .btn:active{ transform: translateY(1px); }
+    .btn.primary{
+      background: linear-gradient(180deg, rgba(122,162,255,.25), rgba(122,162,255,.05));
+      border-color: rgba(122,162,255,.35);
+    }
+    .btn.secondary{
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03));
+    }
+    .mini{
+      font-family:var(--mono);
+      font-size:12px;
+      color:var(--muted);
+      line-height:1.4;
+    }
+    .stats{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:10px;
+      margin-top:10px;
+    }
+    .stat{
+      background: rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;
+      padding:10px 12px;
+    }
+    .stat .k{
+      font-size:11px;
+      color:var(--muted);
+      margin-bottom:4px;
+    }
+    .stat .v{
+      font-family:var(--mono);
+      font-size:16px;
+    }
+    .hint{
+      margin-top:12px;
+      padding:10px 12px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,.08);
+      background: rgba(0,0,0,.14);
+    }
+    .hint b{ color:var(--accent); }
+    .game{
+      display:flex;
+      flex-direction:column;
+    }
+    .topbar{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      justify-content:space-between;
+      padding:12px 14px;
+      border-bottom:1px solid rgba(255,255,255,.06);
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,0));
+    }
+    .topbar .left{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .pill{
+      font-family:var(--mono);
+      font-size:12px;
+      padding:8px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(0,0,0,.18);
+      display:flex;
+      gap:8px;
+      align-items:center;
+      color:var(--muted);
+      white-space:nowrap;
+    }
+    .pill strong{ color:var(--text); font-weight:700; }
+    .status{
+      font-size:13px;
+      color:var(--muted);
+    }
+    .status.good{ color:var(--good); }
+    .status.bad{ color:var(--bad); }
+    .status.warn{ color:var(--warn); }
+    .boardWrap{
+      padding:14px;
+      overflow:auto;
+    }
+    .board{
+      display:grid;
+      gap:6px;
+      justify-content:start;
+      align-content:start;
+      padding:6px;
+      background: rgba(0,0,0,.18);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:18px;
+      width:max-content;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.03);
+    }
+    .tile{
+      width:34px;
+      height:34px;
+      display:grid;
+      place-items:center;
+      border-radius:10px;
+      border:1px solid rgba(255,255,255,.08);
+      background: linear-gradient(180deg, var(--tile2), var(--tile));
+      box-shadow: 0 2px 0 rgba(0,0,0,.25);
+      cursor:pointer;
+      user-select:none;
+      font-family:var(--mono);
+      font-weight:800;
+      font-size:14px;
+      color:rgba(231,234,246,.95);
+      position:relative;
+      transition: filter .12s ease, transform .05s ease, background .2s ease;
+    }
+    .tile:hover{ filter: brightness(1.06); }
+    .tile:active{ transform: translateY(1px); }
+    .tile.revealed{
+      cursor:default;
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+      background-color: var(--tileRevealed);
+      border-color: rgba(255,255,255,.08);
+      box-shadow:none;
+    }
+    .tile.flagged::after{
+      content:"🚩";
+      position:absolute;
+      inset:0;
+      display:grid;
+      place-items:center;
+      font-size:16px;
+    }
+    .tile.question::after{
+      content:"?";
+      position:absolute;
+      inset:0;
+      display:grid;
+      place-items:center;
+      font-size:16px;
+      color:var(--muted);
+      font-family:var(--mono);
+      font-weight:900;
+    }
+    .tile.boom{
+      background: linear-gradient(180deg, rgba(255,92,122,.35), rgba(255,92,122,.12));
+      border-color: rgba(255,92,122,.55);
+    }
+    .tile.pulse{
+      animation: pulse 1s ease-in-out infinite;
+      border-color: rgba(255,209,102,.55);
+    }
+    @keyframes pulse{
+      0%,100%{ filter: brightness(1); }
+      50%{ filter: brightness(1.12); }
+    }
+    .legend{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      padding:0 14px 14px;
+      color:var(--muted);
+      font-size:12px;
+    }
+    .legend span{
+      display:flex; gap:6px; align-items:center;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.1);
+      background: rgba(0,0,0,.14);
+    }
+    .kbd{
+      font-family:var(--mono);
+      padding:2px 6px;
+      border-radius:8px;
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(0,0,0,.18);
+      color:var(--text);
+      font-size:11px;
+    }
+    .num-1{ color:#7aa2ff; }
+    .num-2{ color:#42d392; }
+    .num-3{ color:#ff5c7a; }
+    .num-4{ color:#c792ea; }
+    .num-5{ color:#ffb86b; }
+    .num-6{ color:#66d9ef; }
+    .num-7{ color:#f1fa8c; }
+    .num-8{ color:#bd93f9; }
+    .toast{
+      margin-top:10px;
+      padding:10px 12px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,.08);
+      background: rgba(0,0,0,.14);
+      color:var(--muted);
+      font-size:12px;
+      line-height:1.35;
+    }
+    .toast strong{ color:var(--text); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="card">
+      <h1>
+        <span>Settings</span>
+        <span class="badge" id="seedBadge">seed: —</span>
+      </h1>
+      <div class="panel">
+        <div class="row">
+          <div style="flex:1; min-width: 150px;">
+            <label>Difficulty</label>
+            <select id="difficulty">
+              <option value="9x9:10">Beginner (9×9, 10 mines)</option>
+              <option value="16x16:40" selected>Intermediate (16×16, 40 mines)</option>
+              <option value="30x16:99">Expert (30×16, 99 mines)</option>
+              <option value="custom">Custom…</option>
+            </select>
+          </div>
+          <div style="flex:1; min-width: 150px;">
+            <label>Right-click / long-press cycle</label>
+            <select id="markCycle">
+              <option value="flag">Flag only (🚩)</option>
+              <option value="flag-question" selected>Flag → ? → clear</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row" id="customRow" style="display:none;">
+          <div style="flex:1; min-width: 90px;">
+            <label>Width</label>
+            <select id="customW">
+              <option>8</option><option>9</option><option selected>16</option><option>24</option><option>30</option><option>36</option>
+            </select>
+          </div>
+          <div style="flex:1; min-width: 90px;">
+            <label>Height</label>
+            <select id="customH">
+              <option>8</option><option>9</option><option selected>16</option><option>20</option><option>24</option><option>30</option>
+            </select>
+          </div>
+          <div style="flex:2; min-width: 160px;">
+            <label>Mines</label>
+            <select id="customM">
+              <option>10</option><option>20</option><option selected>40</option><option>60</option><option>80</option><option>99</option><option>120</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1; min-width: 160px;">
+            <label>Time-bomb mines (%)</label>
+            <input id="bombPct" type="range" min="0" max="60" step="5" value="25" />
+            <div class="mini"><span id="bombPctLabel">25%</span> of mines become ⏳ bombs (reveal starts a countdown; flag in time to defuse).</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1; min-width: 160px;">
+            <label>Countdown seconds (per bomb)</label>
+            <input id="bombSecs" type="range" min="3" max="15" step="1" value="7" />
+            <div class="mini">⏳ duration: <span id="bombSecsLabel">7</span>s</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <button class="btn primary" id="newGameBtn">New game</button>
+          <button class="btn secondary" id="reseedBtn" title="Generate a new random seed">New seed</button>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <div class="k">Mines</div>
+            <div class="v" id="statMines">—</div>
+          </div>
+          <div class="stat">
+            <div class="k">Flags left</div>
+            <div class="v" id="statFlags">—</div>
+          </div>
+          <div class="stat">
+            <div class="k">Time</div>
+            <div class="v" id="statTime">0.0s</div>
+          </div>
+          <div class="stat">
+            <div class="k">Active bombs</div>
+            <div class="v" id="statBombs">0</div>
+          </div>
+        </div>
+
+        <div class="hint">
+          <div class="mini">
+            <b>How the twist works:</b><br>
+            Reveal a ⏳ tile → it starts ticking. Place a 🚩 on it before time runs out to <b>defuse</b> it.
+            Revealing a 💣 is instant game over, as usual.
+          </div>
+        </div>
+
+        <div class="toast" id="toast">
+          <strong>Tips:</strong> Left-click / tap to reveal. Right-click / long-press to mark.
+          Hold <span class="kbd">Space</span> to temporarily swap controls (reveal ↔ mark) for trackpads.
+        </div>
+      </div>
+    </section>
+
+    <section class="card game">
+      <div class="topbar">
+        <div class="left">
+          <div class="pill">Mode: <strong id="modePill">Reveal</strong> <span class="mini">(<span id="swapHint">hold Space to swap</span>)</span></div>
+          <div class="pill">Remaining: <strong id="remainingPill">—</strong></div>
+          <div class="pill">Bombs: <strong id="bombPill">0</strong></div>
+        </div>
+        <div class="status" id="status">Ready.</div>
+      </div>
+      <div class="boardWrap">
+        <div id="board" class="board" aria-label="Minesweeper board" role="grid"></div>
+      </div>
+      <div class="legend">
+        <span>💣 mine (instant)</span>
+        <span>⏳ time bomb (flag to defuse)</span>
+        <span>🚩 flag</span>
+        <span>? doubt</span>
+      </div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  // ---------- Deterministic RNG (seeded) ----------
+  function xmur3(str) {
+    for (var i=0, h=1779033703 ^ str.length; i<str.length; i++){
+      h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    return function(){
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^= (h >>> 16)) >>> 0;
+    }
+  }
+  function sfc32(a,b,c,d){
+    return function(){
+      a >>>= 0; b >>>= 0; c >>>= 0; d >>>= 0;
+      var t = (a + b) | 0;
+      a = b ^ (b >>> 9);
+      b = (c + (c << 3)) | 0;
+      c = (c << 21) | (c >>> 11);
+      d = (d + 1) | 0;
+      t = (t + d) | 0;
+      c = (c + t) | 0;
+      return (t >>> 0) / 4294967296;
+    }
+  }
+  function makeRng(seedStr){
+    const seed = xmur3(seedStr);
+    return sfc32(seed(), seed(), seed(), seed());
+  }
+
+  // ---------- DOM ----------
+  const elBoard = document.getElementById('board');
+  const elStatus = document.getElementById('status');
+  const elMode = document.getElementById('modePill');
+  const elRemaining = document.getElementById('remainingPill');
+  const elBombPill = document.getElementById('bombPill');
+  const seedBadge = document.getElementById('seedBadge');
+
+  const diffSel = document.getElementById('difficulty');
+  const markCycleSel = document.getElementById('markCycle');
+  const customRow = document.getElementById('customRow');
+  const customW = document.getElementById('customW');
+  const customH = document.getElementById('customH');
+  const customM = document.getElementById('customM');
+
+  const bombPct = document.getElementById('bombPct');
+  const bombPctLabel = document.getElementById('bombPctLabel');
+  const bombSecs = document.getElementById('bombSecs');
+  const bombSecsLabel = document.getElementById('bombSecsLabel');
+
+  const statMines = document.getElementById('statMines');
+  const statFlags = document.getElementById('statFlags');
+  const statTime = document.getElementById('statTime');
+  const statBombs = document.getElementById('statBombs');
+
+  const newGameBtn = document.getElementById('newGameBtn');
+  const reseedBtn = document.getElementById('reseedBtn');
+
+  // ---------- Game State ----------
+  let W=16, H=16, MINES=40;
+  let seedStr = '';
+  let rng = null;
+
+  let grid = []; // each cell: {mine, timeBomb, adj, revealed, mark:0/1/2, defused, ticking, deadlineMs, exploded}
+  let started = false;
+  let ended = false;
+  let startMs = 0;
+  let timerId = null;
+  let rafId = null;
+
+  let flagsLeft = 0;
+  let cellsToReveal = 0;
+
+  // input mode swap (for trackpads)
+  let spaceHeld = false;
+
+  function now(){ return performance.now(); }
+
+  function setStatus(text, kind=''){
+    elStatus.className = 'status' + (kind ? ' ' + kind : '');
+    elStatus.textContent = text;
+  }
+
+  function fmt1(x){ return (Math.round(x*10)/10).toFixed(1); }
+
+  function neighbors(x,y){
+    const out = [];
+    for(let dy=-1; dy<=1; dy++){
+      for(let dx=-1; dx<=1; dx++){
+        if(dx===0 && dy===0) continue;
+        const nx = x+dx, ny = y+dy;
+        if(nx>=0 && nx<W && ny>=0 && ny<H) out.push([nx,ny]);
+      }
+    }
+    return out;
+  }
+
+  function idx(x,y){ return y*W+x; }
+
+  function readSettings(){
+    const v = diffSel.value;
+    if(v === 'custom'){
+      W = parseInt(customW.value,10);
+      H = parseInt(customH.value,10);
+      MINES = parseInt(customM.value,10);
+    } else {
+      const [wh, mines] = v.split(':');
+      const [w,h] = wh.split('x');
+      W = parseInt(w,10);
+      H = parseInt(h,10);
+      MINES = parseInt(mines,10);
+    }
+    // clamp mines
+    const maxM = Math.max(1, W*H-9);
+    MINES = Math.min(MINES, maxM);
+  }
+
+  function newSeed(){
+    // readable-ish seed
+    seedStr = Math.random().toString(36).slice(2, 8) + '-' + Math.random().toString(36).slice(2, 6);
+    rng = makeRng(seedStr);
+    seedBadge.textContent = 'seed: ' + seedStr;
+  }
+
+  function initGrid(){
+    grid = new Array(W*H).fill(null).map(() => ({
+      mine:false,
+      timeBomb:false,
+      adj:0,
+      revealed:false,
+      mark:0, // 0 none, 1 flag, 2 question
+      defused:false,
+      ticking:false,
+      deadlineMs:0,
+      exploded:false
+    }));
+    flagsLeft = MINES;
+    cellsToReveal = W*H - MINES;
+    started = false;
+    ended = false;
+    startMs = 0;
+    stopTimers();
+
+    elBoard.style.gridTemplateColumns = `repeat(${W}, 34px)`;
+    renderBoardSkeleton();
+    updateHUD();
+    setStatus('Ready.', '');
+  }
+
+  function placeMinesAvoiding(safeX, safeY){
+    // safe zone: first click + its neighbors (classic)
+    const forbidden = new Set([idx(safeX,safeY)]);
+    for(const [nx,ny] of neighbors(safeX,safeY)) forbidden.add(idx(nx,ny));
+
+    const positions = [];
+    for(let i=0;i<W*H;i++){
+      if(!forbidden.has(i)) positions.push(i);
+    }
+
+    // shuffle with RNG
+    for(let i=positions.length-1; i>0; i--){
+      const j = Math.floor(rng()*(i+1));
+      [positions[i], positions[j]] = [positions[j], positions[i]];
+    }
+
+    const chosen = positions.slice(0, MINES);
+    for(const p of chosen) grid[p].mine = true;
+
+    // assign time bombs among mines
+    const pct = parseInt(bombPct.value,10) / 100;
+    const mines = chosen.slice();
+    // shuffle mines
+    for(let i=mines.length-1; i>0; i--){
+      const j = Math.floor(rng()*(i+1));
+      [mines[i], mines[j]] = [mines[j], mines[i]];
+    }
+    const bombCount = Math.round(MINES * pct);
+    for(let i=0;i<bombCount;i++){
+      grid[mines[i]].timeBomb = true;
+    }
+
+    // adjacency
+    for(let y=0;y<H;y++){
+      for(let x=0;x<W;x++){
+        const c = grid[idx(x,y)];
+        if(c.mine) continue;
+        let n = 0;
+        for(const [nx,ny] of neighbors(x,y)){
+          if(grid[idx(nx,ny)].mine) n++;
+        }
+        c.adj = n;
+      }
+    }
+
+    started = true;
+    startMs = now();
+    startTimers();
+    setStatus('Good luck — avoid 💣, and defuse ⏳ if you trigger one.', 'warn');
+  }
+
+  function stopTimers(){
+    if(timerId) clearInterval(timerId);
+    timerId = null;
+    if(rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+
+  function startTimers(){
+    timerId = setInterval(updateHUD, 120);
+    const tick = () => {
+      if(ended){ rafId = null; return; }
+      checkBombDeadlines();
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function remainingSafeCells(){
+    // number of non-mine cells NOT revealed
+    let left = 0;
+    for(const c of grid){
+      if(!c.mine && !c.revealed) left++;
+    }
+    return left;
+  }
+
+  function activeBombs(){
+    let n = 0;
+    for(const c of grid){
+      if(c.timeBomb && c.ticking && !c.defused) n++;
+    }
+    return n;
+  }
+
+  function updateHUD(){
+    statMines.textContent = String(MINES);
+    statFlags.textContent = String(flagsLeft);
+    statBombs.textContent = String(activeBombs());
+    elBombPill.textContent = String(activeBombs());
+    elRemaining.textContent = String(remainingSafeCells());
+    document.getElementById('statTime').textContent = started && !ended ? (fmt1((now()-startMs)/1000) + 's') : (started ? (fmt1((endMs-startMs)/1000) + 's') : '0.0s');
+  }
+
+  let endMs = 0;
+
+  function winCheck(){
+    if(ended) return;
+    if(remainingSafeCells() === 0){
+      // must also have no active ticking bombs that are not defused? (if a bomb was revealed, it's a mine; you won't reveal it safely)
+      ended = true;
+      endMs = now();
+      stopTimers();
+      setStatus('You win! Clean sweep. 🎉', 'good');
+      // auto-flag remaining mines
+      for(const c of grid){
+        if(c.mine && c.mark === 0) c.mark = 1;
+      }
+      flagsLeft = 0;
+      refreshAllTiles();
+      updateHUD();
+    }
+  }
+
+  function lose(reason){
+    if(ended) return;
+    ended = true;
+    endMs = now();
+    stopTimers();
+    setStatus(reason, 'bad');
+    // reveal all mines
+    for(const c of grid){
+      if(c.mine) c.revealed = true;
+    }
+    refreshAllTiles();
+    updateHUD();
+  }
+
+  function checkBombDeadlines(){
+    const t = now();
+    for(let i=0;i<grid.length;i++){
+      const c = grid[i];
+      if(c.timeBomb && c.ticking && !c.defused){
+        if(t >= c.deadlineMs){
+          c.exploded = true;
+          // find coords
+          const x = i % W, y = (i / W) | 0;
+          lose(`A time bomb exploded at (${x+1},${y+1}). 💥`);
+          return;
+        }
+      }
+    }
+    // update pulsing visuals & countdown text
+    // (Only need to refresh ticking tiles)
+    for(let i=0;i<grid.length;i++){
+      const c = grid[i];
+      if(c.timeBomb && c.ticking && !c.defused){
+        const btn = elBoard.children[i];
+        if(!btn) continue;
+        btn.classList.add('pulse');
+        const left = Math.max(0, (c.deadlineMs - t)/1000);
+        btn.title = `Time bomb — ${left.toFixed(1)}s left. Flag to defuse.`;
+      }
+    }
+  }
+
+  // ---------- Rendering ----------
+  function renderBoardSkeleton(){
+    elBoard.innerHTML = '';
+    for(let y=0;y<H;y++){
+      for(let x=0;x<W;x++){
+        const b = document.createElement('button');
+        b.className = 'tile';
+        b.setAttribute('role','gridcell');
+        b.setAttribute('aria-label', `Tile ${x+1},${y+1}`);
+        b.dataset.x = x;
+        b.dataset.y = y;
+        b.oncontextmenu = (e) => e.preventDefault();
+        b.addEventListener('pointerdown', onPointerDown);
+        b.addEventListener('pointerup', onPointerUp);
+        b.addEventListener('pointercancel', onPointerCancel);
+        b.addEventListener('pointerleave', onPointerCancel);
+        elBoard.appendChild(b);
+      }
+    }
+  }
+
+  function numClass(n){
+    return n>=1 && n<=8 ? `num-${n}` : '';
+  }
+
+  function refreshTile(x,y){
+    const i = idx(x,y);
+    const c = grid[i];
+    const b = elBoard.children[i];
+    if(!b) return;
+
+    b.className = 'tile' + (c.revealed ? ' revealed' : '');
+    b.textContent = '';
+
+    b.classList.remove('flagged','question','boom','pulse');
+
+    if(c.mark === 1 && !c.revealed) b.classList.add('flagged');
+    if(c.mark === 2 && !c.revealed) b.classList.add('question');
+
+    if(c.revealed){
+      if(c.mine){
+        if(c.timeBomb){
+          b.textContent = c.exploded ? '💥' : (c.defused ? '🧯' : '⏳');
+          if(c.exploded) b.classList.add('boom');
+        } else {
+          b.textContent = '💣';
+          if(ended) b.classList.add('boom');
+        }
+      } else {
+        if(c.adj > 0){
+          b.textContent = String(c.adj);
+          b.classList.add(numClass(c.adj));
+        } else {
+          b.textContent = '';
+        }
+      }
+    } else {
+      // hidden but ticking time bomb? (revealed triggers ticking; so ticking implies revealed)
+      if(c.timeBomb && c.ticking && !c.defused){
+        b.classList.add('pulse');
+      }
+    }
+  }
+
+  function refreshAllTiles(){
+    for(let y=0;y<H;y++){
+      for(let x=0;x<W;x++){
+        refreshTile(x,y);
+      }
+    }
+  }
+
+  // ---------- Input handling (support long-press for mark) ----------
+  let pressTimer = null;
+  let pressTarget = null;
+  let pressPos = null;
+  let pressWasLong = false;
+
+  const LONG_PRESS_MS = 380;
+  const MOVE_TOL = 10;
+
+  function currentModeForEvent(e){
+    // Reveal by default; Space swaps (useful on trackpads)
+    // Also: if e.button===2 (right) prefer mark
+    const right = (e.button === 2) || (e.pointerType === 'mouse' && e.buttons === 2);
+    let mode = right ? 'mark' : 'reveal';
+    if(spaceHeld){
+      mode = (mode === 'reveal') ? 'mark' : 'reveal';
+    }
+    return mode;
+  }
+
+  function onPointerDown(e){
+    if(ended) return;
+    const b = e.currentTarget;
+    b.setPointerCapture?.(e.pointerId);
+
+    pressWasLong = false;
+    pressTarget = b;
+    pressPos = {x: e.clientX, y: e.clientY};
+
+    // Long press for mark on touch/pen
+    if(e.pointerType !== 'mouse'){
+      pressTimer = setTimeout(() => {
+        pressWasLong = true;
+        const x = parseInt(b.dataset.x,10);
+        const y = parseInt(b.dataset.y,10);
+        handleMark(x,y);
+      }, LONG_PRESS_MS);
+    }
+  }
+
+  function onPointerUp(e){
+    if(ended) return;
+    if(pressTimer){ clearTimeout(pressTimer); pressTimer = null; }
+    const b = e.currentTarget;
+
+    // if long-press already triggered marking, don't also reveal
+    if(pressWasLong) return;
+
+    const x = parseInt(b.dataset.x,10);
+    const y = parseInt(b.dataset.y,10);
+
+    // If touch: short tap reveals, long press marks.
+    // If mouse: left reveals, right marks (plus space swap support).
+    const mode = (e.pointerType === 'mouse') ? currentModeForEvent(e) : 'reveal';
+
+    if(mode === 'reveal') handleReveal(x,y);
+    else handleMark(x,y);
+  }
+
+  function onPointerCancel(){
+    if(pressTimer){ clearTimeout(pressTimer); pressTimer = null; }
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    if(!pressTimer || !pressPos) return;
+    const dx = e.clientX - pressPos.x;
+    const dy = e.clientY - pressPos.y;
+    if(Math.hypot(dx,dy) > MOVE_TOL){
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+  }, {passive:true});
+
+  // Keyboard
+  window.addEventListener('keydown', (e) => {
+    if(e.code === 'Space'){
+      if(!spaceHeld){
+        spaceHeld = true;
+        elMode.textContent = (elMode.textContent === 'Reveal') ? 'Mark' : 'Reveal';
+      }
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if(e.code === 'Space'){
+      spaceHeld = false;
+      elMode.textContent = 'Reveal';
+      e.preventDefault();
+    }
+  });
+
+  // ---------- Actions ----------
+  function handleReveal(x,y){
+    if(ended) return;
+    const c = grid[idx(x,y)];
+    if(c.revealed) return;
+    if(c.mark === 1) return; // flagged: don't reveal
+
+    if(!started){
+      placeMinesAvoiding(x,y);
+    }
+
+    // If it's a mine, special behavior:
+    if(c.mine){
+      c.revealed = true;
+      refreshTile(x,y);
+
+      if(c.timeBomb){
+        // start ticking instead of instant death
+        c.ticking = true;
+        c.deadlineMs = now() + (parseInt(bombSecs.value,10) * 1000);
+        setStatus('⏳ Time bomb triggered! Flag it before it hits 0.', 'warn');
+        updateHUD();
+        // keep playing... unless it explodes later
+        return;
+      } else {
+        lose('Boom. You hit a mine. 💣');
+        return;
+      }
+    }
+
+    floodReveal(x,y);
+    winCheck();
+    updateHUD();
+  }
+
+  function floodReveal(x,y){
+    const stack = [[x,y]];
+    while(stack.length){
+      const [cx,cy] = stack.pop();
+      const c = grid[idx(cx,cy)];
+      if(c.revealed) continue;
+      if(c.mark === 1) continue; // don't reveal flagged tiles
+      if(c.mine) continue;
+
+      c.revealed = true;
+      refreshTile(cx,cy);
+
+      if(c.adj === 0){
+        for(const [nx,ny] of neighbors(cx,cy)){
+          const n = grid[idx(nx,ny)];
+          if(!n.revealed && !n.mine && n.mark !== 1){
+            stack.push([nx,ny]);
+          }
+        }
+      }
+    }
+  }
+
+  function handleMark(x,y){
+    if(ended) return;
+    const c = grid[idx(x,y)];
+    if(c.revealed) return;
+
+    const cycle = markCycleSel.value; // 'flag' or 'flag-question'
+    const prev = c.mark;
+
+    if(cycle === 'flag'){
+      // toggle flag
+      if(prev === 0){
+        if(flagsLeft <= 0) return;
+        c.mark = 1; flagsLeft--;
+      } else if(prev === 1){
+        c.mark = 0; flagsLeft++;
+      } else {
+        c.mark = 0;
+      }
+    } else {
+      // 0 -> 1 -> 2 -> 0
+      if(prev === 0){
+        if(flagsLeft <= 0) return;
+        c.mark = 1; flagsLeft--;
+      } else if(prev === 1){
+        c.mark = 2; flagsLeft++;
+      } else {
+        c.mark = 0;
+      }
+    }
+
+    // defuse logic: if it's a ticking time bomb and you flagged it in time
+    if(c.mine && c.timeBomb && c.ticking && !c.defused){
+      if(c.mark === 1){
+        c.defused = true;
+        c.ticking = false;
+        c.revealed = true; // show defused
+        setStatus('Defused! 🧯 Keep going.', 'good');
+      }
+    }
+
+    refreshTile(x,y);
+    updateHUD();
+  }
+
+  // ---------- UI ----------
+  diffSel.addEventListener('change', () => {
+    customRow.style.display = (diffSel.value === 'custom') ? 'flex' : 'none';
+  });
+  bombPct.addEventListener('input', () => {
+    bombPctLabel.textContent = bombPct.value + '%';
+  });
+  bombSecs.addEventListener('input', () => {
+    bombSecsLabel.textContent = bombSecs.value;
+  });
+
+  newGameBtn.addEventListener('click', () => {
+    readSettings();
+    initGrid();
+  });
+  reseedBtn.addEventListener('click', () => {
+    newSeed();
+    readSettings();
+    initGrid();
+  });
+
+  // ---------- Start ----------
+  function boot(){
+    bombPctLabel.textContent = bombPct.value + '%';
+    bombSecsLabel.textContent = bombSecs.value;
+    customRow.style.display = (diffSel.value === 'custom') ? 'flex' : 'none';
+
+    newSeed();
+    readSettings();
+    initGrid();
+
+    // Prevent context menu on board
+    elBoard.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Mode pill initial
+    elMode.textContent = 'Reveal';
+
+    // Remaining pill initial
+    elRemaining.textContent = String(remainingSafeCells());
+    elBombPill.textContent = '0';
+  }
+  boot();
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GrokSweeper 🌌</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+        
+        :root {
+            --cell-size: 34px;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #0a0a1f 0%, #1a0033 100%);
+            color: #00ffcc;
+            font-family: 'Press Start 2P', system-ui;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            image-rendering: pixelated;
+        }
+        
+        .container {
+            background: #111827;
+            border: 10px solid #00ffcc;
+            border-image: linear-gradient(to bottom, #00ffcc, #ff00cc) 1;
+            box-shadow: 0 0 60px rgba(0, 255, 204, 0.6);
+            padding: 25px 30px;
+            border-radius: 12px;
+            max-width: 100%;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        h1 {
+            font-size: 32px;
+            letter-spacing: 6px;
+            color: #ff00cc;
+            text-shadow: 
+                0 0 10px #ff00cc,
+                0 0 20px #00ffcc;
+        }
+        
+        .subtitle {
+            font-size: 13px;
+            color: #88ffdd;
+            margin-top: 8px;
+            letter-spacing: 2px;
+        }
+        
+        .difficulty-btns {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .difficulty-btns button {
+            background: #1f2937;
+            color: #67e8f9;
+            border: 4px solid #22d3ee;
+            padding: 10px 18px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .difficulty-btns button:hover {
+            background: #22d3ee;
+            color: #0f172a;
+            transform: scale(1.05);
+        }
+        
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #1f2937;
+            padding: 12px 20px;
+            border: 6px solid #334155;
+            margin-bottom: 20px;
+            font-size: 22px;
+        }
+        
+        .stat {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #000;
+            padding: 6px 14px;
+            border: 4px solid #ef4444;
+            min-width: 88px;
+            justify-content: center;
+        }
+        
+        #timer, #mines-left {
+            font-family: monospace;
+            letter-spacing: 3px;
+        }
+        
+        #smiley {
+            font-size: 42px;
+            cursor: pointer;
+            transition: transform 0.1s;
+            padding: 4px 12px;
+            background: #1f2937;
+            border: 4px solid #eab308;
+        }
+        
+        #smiley:active {
+            transform: scale(0.85);
+        }
+        
+        .board {
+            display: grid;
+            gap: 3px;
+            background: #1e2937;
+            padding: 12px;
+            border: 8px solid #475569;
+            box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.9);
+        }
+        
+        .cell {
+            width: var(--cell-size);
+            height: var(--cell-size);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            background: #334155;
+            border-top: 4px solid #64748b;
+            border-left: 4px solid #64748b;
+            border-bottom: 4px solid #1e2937;
+            border-right: 4px solid #1e2937;
+            cursor: pointer;
+            user-select: none;
+            transition: transform 0.05s;
+        }
+        
+        .cell:hover:not(.revealed) {
+            filter: brightness(1.2);
+        }
+        
+        .cell.revealed {
+            background: #1f2937;
+            border: 3px solid #475569;
+            cursor: default;
+            box-shadow: inset 2px 2px 6px rgba(0,0,0,0.6);
+        }
+        
+        .cell.flagged {
+            color: #fbbf24;
+        }
+        
+        .cell.mine {
+            background: #7f1d1d;
+            animation: explode 0.4s;
+        }
+        
+        @keyframes explode {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.6); }
+            100% { transform: scale(1); }
+        }
+        
+        .num-1 { color: #60a5fa; }
+        .num-2 { color: #4ade80; }
+        .num-3 { color: #f87171; }
+        .num-4 { color: #818cf8; }
+        .num-5 { color: #c026d3; }
+        .num-6 { color: #67e8f9; }
+        .num-7 { color: #facc15; }
+        .num-8 { color: #e2e8f0; }
+        
+        #ask-grok {
+            display: block;
+            margin: 20px auto 10px;
+            background: linear-gradient(90deg, #22d3ee, #a855f7);
+            color: white;
+            border: none;
+            padding: 14px 32px;
+            font-size: 15px;
+            font-family: 'Press Start 2P';
+            cursor: pointer;
+            box-shadow: 0 0 25px #67e8f9;
+            transition: all 0.2s;
+        }
+        
+        #ask-grok:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 0 40px #c084fc;
+        }
+        
+        .modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 15, 35, 0.97);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+        }
+        
+        .modal-content {
+            background: #1f2937;
+            padding: 40px 50px;
+            border: 8px solid #00ffcc;
+            text-align: center;
+            max-width: 420px;
+            box-shadow: 0 0 80px #00ffcc;
+        }
+        
+        .modal h2 {
+            font-size: 22px;
+            margin-bottom: 20px;
+            text-shadow: 0 0 15px currentColor;
+        }
+        
+        .modal p {
+            font-size: 14px;
+            line-height: 1.6;
+            margin-bottom: 30px;
+            color: #a5b4fc;
+        }
+        
+        .modal button {
+            background: #22d3ee;
+            color: #0f172a;
+            border: none;
+            padding: 14px 36px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>GROKSWEEPER</h1>
+            <div class="subtitle">🌌 BLACK HOLES AWAIT 🌌</div>
+        </header>
+        
+        <div class="difficulty-btns">
+            <button onclick="setDifficulty(9,9,10)">BEGINNER</button>
+            <button onclick="setDifficulty(16,16,40)">INTERMEDIATE</button>
+            <button onclick="setDifficulty(16,30,99)">EXPERT</button>
+        </div>
+        
+        <div class="controls">
+            <div class="stat">
+                <span style="font-size:28px">🕳️</span>
+                <span id="mines-left">010</span>
+            </div>
+            
+            <div id="smiley" onclick="newGame()">🤖</div>
+            
+            <div class="stat">
+                <span style="font-size:28px">⏱️</span>
+                <span id="timer">000</span>
+            </div>
+        </div>
+        
+        <div id="board" class="board"></div>
+        
+        <button id="ask-grok" onclick="askGrok()">🧠 ASK GROK FOR INSIGHT</button>
+    </div>
+
+    <!-- WIN MODAL -->
+    <div id="win-modal" class="modal">
+        <div class="modal-content">
+            <h2 style="color:#4ade80">UNIVERSE GROKKED! 🌌</h2>
+            <p>You cleared every black hole.<br>The cosmos is yours, explorer.<br><br>"The more you know, the less you fear." — Grok</p>
+            <button onclick="closeModalAndNewGame()">NEW EXPEDITION</button>
+        </div>
+    </div>
+
+    <!-- LOSE MODAL -->
+    <div id="lose-modal" class="modal">
+        <div class="modal-content">
+            <h2 style="color:#f87171">YOU FELL INTO A BLACK HOLE 💥</h2>
+            <p>Better luck next orbit, human.<br>Even I can't save you from that one.</p>
+            <button onclick="closeModalAndNewGame()">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        let rows = 16, cols = 16, totalMines = 40;
+        let board = [];
+        let cellElements = [];
+        let gameOver = false;
+        let won = false;
+        let timer = 0;
+        let timerInterval = null;
+        let firstClick = true;
+
+        const boardEl = document.getElementById('board');
+        const timerEl = document.getElementById('timer');
+        const minesLeftEl = document.getElementById('mines-left');
+        const smileyEl = document.getElementById('smiley');
+        const winModal = document.getElementById('win-modal');
+        const loseModal = document.getElementById('lose-modal');
+
+        function createBoard() {
+            board = Array.from({length: rows}, () => Array.from({length: cols}, () => ({
+                mine: false,
+                number: 0,
+                revealed: false,
+                flagged: false
+            })));
+        }
+
+        function countMinesLeft() {
+            let flags = 0;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (board[r][c].flagged) flags++;
+                }
+            }
+            return Math.max(0, totalMines - flags);
+        }
+
+        function updateMinesLeft() {
+            minesLeftEl.textContent = String(countMinesLeft()).padStart(3, '0');
+        }
+
+        function getAdjacent(r, c) {
+            const dirs = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+            let adj = [];
+            for (let [dr, dc] of dirs) {
+                let nr = r + dr, nc = c + dc;
+                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) adj.push([nr, nc]);
+            }
+            return adj;
+        }
+
+        function countAdjacentMines(r, c) {
+            return getAdjacent(r, c).filter(([nr, nc]) => board[nr][nc].mine).length;
+        }
+
+        function placeMines(excludeR, excludeC) {
+            let placed = 0;
+            while (placed < totalMines) {
+                let r = Math.floor(Math.random() * rows);
+                let c = Math.floor(Math.random() * cols);
+                if (!board[r][c].mine && !(r === excludeR && c === excludeC)) {
+                    board[r][c].mine = true;
+                    placed++;
+                }
+            }
+        }
+
+        function calculateNumbers() {
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (!board[r][c].mine) {
+                        board[r][c].number = countAdjacentMines(r, c);
+                    }
+                }
+            }
+        }
+
+        function initBoardUI() {
+            boardEl.innerHTML = '';
+            boardEl.style.gridTemplateColumns = `repeat(${cols}, var(--cell-size))`;
+            cellElements = Array.from({length: rows}, () => []);
+            
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    cell.addEventListener('click', handleLeftClick);
+                    cell.addEventListener('contextmenu', handleRightClick);
+                    boardEl.appendChild(cell);
+                    cellElements[r][c] = cell;
+                }
+            }
+        }
+
+        function render() {
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const data = board[r][c];
+                    const el = cellElements[r][c];
+                    el.className = 'cell';
+                    el.textContent = '';
+                    
+                    if (data.flagged) {
+                        el.classList.add('flagged');
+                        el.textContent = '🛰️';
+                    } else if (data.revealed) {
+                        el.classList.add('revealed');
+                        if (data.mine) {
+                            el.classList.add('mine');
+                            el.textContent = '🕳️';
+                        } else if (data.number > 0) {
+                            el.textContent = data.number;
+                            el.classList.add(`num-${data.number}`);
+                        }
+                    }
+                }
+            }
+            updateMinesLeft();
+        }
+
+        function reveal(r, c) {
+            if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+            const cell = board[r][c];
+            if (cell.revealed || cell.flagged || gameOver) return;
+            
+            cell.revealed = true;
+            
+            if (cell.mine) {
+                triggerGameOver(r, c);
+                return;
+            }
+            
+            if (cell.number === 0) {
+                getAdjacent(r, c).forEach(([nr, nc]) => reveal(nr, nc));
+            }
+        }
+
+        function triggerGameOver(explodedR, explodedC) {
+            gameOver = true;
+            clearInterval(timerInterval);
+            
+            // Reveal all mines
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (board[r][c].mine) board[r][c].revealed = true;
+                }
+            }
+            render();
+            smileyEl.textContent = '💀';
+            loseModal.style.display = 'flex';
+        }
+
+        function checkWin() {
+            let safeLeft = 0;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (!board[r][c].revealed && !board[r][c].mine) safeLeft++;
+                }
+            }
+            if (safeLeft === 0) {
+                gameOver = true;
+                won = true;
+                clearInterval(timerInterval);
+                // Auto-flag remaining mines
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        if (board[r][c].mine && !board[r][c].flagged) board[r][c].flagged = true;
+                    }
+                }
+                render();
+                smileyEl.textContent = '🌟';
+                winModal.style.display = 'flex';
+            }
+        }
+
+        function handleLeftClick(e) {
+            if (gameOver) return;
+            const r = +e.target.dataset.row;
+            const c = +e.target.dataset.col;
+            
+            if (firstClick) {
+                firstClick = false;
+                placeMines(r, c);
+                calculateNumbers();
+                startTimer();
+            }
+            
+            if (board[r][c].flagged) return;
+            
+            reveal(r, c);
+            render();
+            checkWin();
+        }
+
+        function handleRightClick(e) {
+            e.preventDefault();
+            if (gameOver || firstClick) return;
+            const r = +e.target.dataset.row;
+            const c = +e.target.dataset.col;
+            const cell = board[r][c];
+            if (cell.revealed) return;
+            
+            cell.flagged = !cell.flagged;
+            render();
+        }
+
+        function startTimer() {
+            timer = 0;
+            timerEl.textContent = '000';
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timer++;
+                timerEl.textContent = String(timer).padStart(3, '0');
+            }, 1000);
+        }
+
+        function newGame() {
+            gameOver = false;
+            won = false;
+            firstClick = true;
+            smileyEl.textContent = '🤖';
+            winModal.style.display = 'none';
+            loseModal.style.display = 'none';
+            
+            createBoard();
+            initBoardUI();
+            render();
+            
+            clearInterval(timerInterval);
+            timer = 0;
+            timerEl.textContent = '000';
+        }
+
+        function setDifficulty(newRows, newCols, newMines) {
+            rows = newRows;
+            cols = newCols;
+            totalMines = newMines;
+            newGame();
+        }
+
+        function askGrok() {
+            if (gameOver || firstClick) {
+                alert("🧠 Grok says: Start exploring first, human!");
+                return;
+            }
+            
+            let action = false;
+            
+            // Look for obvious moves (Grok's logical deduction)
+            for (let r = 0; r < rows && !action; r++) {
+                for (let c = 0; c < cols && !action; c++) {
+                    const cell = board[r][c];
+                    if (!cell.revealed || cell.number === 0) continue;
+                    
+                    let adj = getAdjacent(r, c);
+                    let flaggedCount = 0;
+                    let unrevealed = [];
+                    
+                    for (let [ar, ac] of adj) {
+                        const a = board[ar][ac];
+                        if (a.flagged) flaggedCount++;
+                        else if (!a.revealed) unrevealed.push([ar, ac]);
+                    }
+                    
+                    const needed = cell.number - flaggedCount;
+                    
+                    // Definite mines
+                    if (needed === unrevealed.length && needed > 0) {
+                        unrevealed.forEach(([ar, ac]) => {
+                            board[ar][ac].flagged = true;
+                        });
+                        action = true;
+                        break;
+                    }
+                    
+                    // Definite safe cells
+                    if (needed === 0 && unrevealed.length > 0) {
+                        unrevealed.forEach(([ar, ac]) => reveal(ar, ac));
+                        action = true;
+                        break;
+                    }
+                }
+            }
+            
+            if (action) {
+                render();
+                checkWin();
+            } else {
+                alert("🧠 Grok's Insight:\n\nNo obvious moves right now.\nThe universe still holds secrets...\n\nKeep clicking wisely!");
+            }
+        }
+
+        function closeModalAndNewGame() {
+            winModal.style.display = 'none';
+            loseModal.style.display = 'none';
+            newGame();
+        }
+
+        // Keyboard shortcut
+        document.addEventListener('keydown', e => {
+            if (e.key.toLowerCase() === 'r') newGame();
+        });
+
+        // Start the game
+        window.onload = () => {
+            newGame();
+        };
+    </script>
+</body>
+</html>

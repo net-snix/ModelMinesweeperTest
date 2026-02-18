@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dungeon Sweeper</title>
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --grid-bg: #16213e;
+            --cell-hidden: #30475e;
+            --cell-reveal: #2a2a2a;
+            --accent: #f05454;
+            --text: #e94560;
+            --gold: #ffd700;
+            --heal: #00ff88;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+
+        h1 {
+            margin: 0 0 10px 0;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: var(--text);
+            text-shadow: 0 0 10px var(--accent);
+        }
+
+        #ui-bar {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            background: rgba(0,0,0,0.3);
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 1px solid #444;
+        }
+
+        .stat {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(12, 40px);
+            grid-template-rows: repeat(12, 40px);
+            gap: 4px;
+            background-color: var(--grid-bg);
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            position: relative;
+        }
+
+        .cell {
+            width: 40px;
+            height: 40px;
+            background-color: var(--cell-hidden);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.2s;
+            box-shadow: inset 0 0 5px rgba(0,0,0,0.5);
+            font-size: 1.1rem;
+        }
+
+        .cell:hover {
+            filter: brightness(1.2);
+        }
+
+        .cell.revealed {
+            background-color: var(--cell-reveal);
+            cursor: default;
+            box-shadow: none;
+        }
+
+        /* Colors for numbers */
+        .val-1 { color: #5cbcff; }
+        .val-2 { color: #5cff88; }
+        .val-3 { color: #ffd700; }
+        .val-4 { color: #ff9f43; }
+        .val-5 { color: #ff6b6b; }
+        .val-6 { color: #ff5252; }
+        .val-7 { color: #a55eea; }
+        .val-8 { color: #fff; }
+
+        /* Special Tiles */
+        .mine {
+            background-color: #4a1c1c !important;
+            animation: shake 0.5s;
+        }
+        
+        .flagged::after {
+            content: "🚩";
+            font-size: 1.2rem;
+        }
+
+        .potion {
+            color: var(--heal);
+            text-shadow: 0 0 5px var(--heal);
+        }
+
+        .coin {
+            color: var(--gold);
+            text-shadow: 0 0 5px var(--gold);
+        }
+
+        /* Overlays */
+        #game-over, #victory {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 20px 40px;
+            border-radius: 10px;
+            border: 2px solid var(--text);
+            text-align: center;
+            display: none;
+            z-index: 10;
+        }
+
+        button {
+            background: var(--text);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 1rem;
+            cursor: pointer;
+            border-radius: 5px;
+            margin-top: 10px;
+            transition: transform 0.1s;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        /* Animations */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+
+        .damage-effect {
+            animation: flashRed 0.3s;
+        }
+
+        @keyframes flashRed {
+            0% { background-color: var(--bg-color); }
+            50% { background-color: #500; }
+            100% { background-color: var(--bg-color); }
+        }
+
+        .floating-text {
+            position: absolute;
+            font-weight: bold;
+            pointer-events: none;
+            animation: floatUp 1s forwards;
+            font-size: 1.2rem;
+            text-shadow: 1px 1px 0 #000;
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-30px); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Dungeon Sweeper</h1>
+    
+    <div id="ui-bar">
+        <div class="stat">❤️ <span id="hp-display">3</span></div>
+        <div class="stat">🚩 <span id="flags-display">20</span></div>
+        <div class="stat">🪙 <span id="score-display">0</span></div>
+    </div>
+
+    <div id="grid">
+        <!-- Grid generates here -->
+        <div id="game-over">
+            <h2>YOU DIED</h2>
+            <p>The dungeon claimed your soul.</p>
+            <button onclick="initGame()">Try Again</button>
+        </div>
+        <div id="victory">
+            <h2>DUNGEON CLEARED!</h2>
+            <p>Score: <span id="final-score">0</span></p>
+            <button onclick="initGame()">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        const ROWS = 12;
+        const COLS = 12;
+        const MINES_COUNT = 20; // High count, but you have lives
+        const ITEMS_COUNT = 6;  // 3 Potions, 3 Coin piles
+
+        let grid = [];
+        let hp = 3;
+        let score = 0;
+        let flags = 0;
+        let gameOver = false;
+        let cellsLeft = 0;
+
+        const gridElement = document.getElementById('grid');
+        const hpDisplay = document.getElementById('hp-display');
+        const scoreDisplay = document.getElementById('score-display');
+        const flagsDisplay = document.getElementById('flags-display');
+        const gameOverModal = document.getElementById('game-over');
+        const victoryModal = document.getElementById('victory');
+
+        function initGame() {
+            // Reset State
+            grid = [];
+            hp = 3;
+            score = 0;
+            gameOver = false;
+            flags = MINES_COUNT;
+            
+            // UI Reset
+            hpDisplay.innerText = hp;
+            scoreDisplay.innerText = score;
+            flagsDisplay.innerText = flags;
+            gridElement.innerHTML = '';
+            gridElement.appendChild(gameOverModal);
+            gridElement.appendChild(victoryModal);
+            gameOverModal.style.display = 'none';
+            victoryModal.style.display = 'none';
+            document.body.classList.remove('damage-effect');
+
+            // Create Data Structure
+            for (let r = 0; r < ROWS; r++) {
+                let row = [];
+                for (let c = 0; c < COLS; c++) {
+                    row.push({
+                        r, c,
+                        isMine: false,
+                        isRevealed: false,
+                        isFlagged: false,
+                        item: null, // 'potion' or 'coin'
+                        element: null,
+                        neighborCount: 0
+                    });
+                }
+                grid.push(row);
+            }
+
+            // Place Mines
+            let minesPlaced = 0;
+            while (minesPlaced < MINES_COUNT) {
+                let r = Math.floor(Math.random() * ROWS);
+                let c = Math.floor(Math.random() * COLS);
+                if (!grid[r][c].isMine) {
+                    grid[r][c].isMine = true;
+                    minesPlaced++;
+                }
+            }
+
+            // Place Items (Safe spots only)
+            let itemsPlaced = 0;
+            const items = ['potion', 'potion', 'potion', 'coin', 'coin', 'coin'];
+            while (itemsPlaced < ITEMS_COUNT) {
+                let r = Math.floor(Math.random() * ROWS);
+                let c = Math.floor(Math.random() * COLS);
+                if (!grid[r][c].isMine && grid[r][c].item === null) {
+                    grid[r][c].item = items[itemsPlaced];
+                    itemsPlaced++;
+                }
+            }
+
+            // Calculate Neighbors
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (!grid[r][c].isMine) {
+                        grid[r][c].neighborCount = countMines(r, c);
+                    }
+                }
+            }
+
+            cellsLeft = (ROWS * COLS) - MINES_COUNT;
+
+            // Render Grid
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    
+                    cell.addEventListener('click', () => handleClick(r, c));
+                    cell.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        handleRightClick(r, c);
+                    });
+
+                    grid[r][c].element = cell;
+                    gridElement.appendChild(cell);
+                }
+            }
+        }
+
+        function countMines(r, c) {
+            let count = 0;
+            for (let i = -1; i <= 1; i++) {
+                for (let j = -1; j <= 1; j++) {
+                    if (r+i >= 0 && r+i < ROWS && c+j >= 0 && c+j < COLS) {
+                        if (grid[r+i][c+j].isMine) count++;
+                    }
+                }
+            }
+            return count;
+        }
+
+        function handleRightClick(r, c) {
+            if (gameOver || grid[r][c].isRevealed) return;
+            const cell = grid[r][c];
+            
+            if (cell.isFlagged) {
+                cell.isFlagged = false;
+                cell.element.classList.remove('flagged');
+                flags++;
+            } else {
+                if (flags > 0) {
+                    cell.isFlagged = true;
+                    cell.element.classList.add('flagged');
+                    flags--;
+                }
+            }
+            flagsDisplay.innerText = flags;
+        }
+
+        function handleClick(r, c) {
+            if (gameOver) return;
+            const cell = grid[r][c];
+            if (cell.isRevealed || cell.isFlagged) return;
+
+            // Logic for Mines (Traps)
+            if (cell.isMine) {
+                triggerMine(cell);
+                return;
+            }
+
+            revealCell(r, c);
+            checkWin();
+        }
+
+        function triggerMine(cell) {
+            cell.isRevealed = true;
+            cell.element.classList.add('revealed', 'mine');
+            cell.element.innerText = '💣';
+            
+            // Damage Logic
+            hp--;
+            hpDisplay.innerText = hp;
+            createFloatingText(cell.element, "-1 HP", "#ff0000");
+            
+            // Screen Shake & Red Flash
+            document.body.classList.remove('damage-effect');
+            void document.body.offsetWidth; // trigger reflow
+            document.body.classList.add('damage-effect');
+
+            if (hp <= 0) {
+                endGame(false);
+            }
+        }
+
+        function revealCell(r, c) {
+            const cell = grid[r][c];
+            if (cell.isRevealed || cell.isFlagged) return;
+
+            cell.isRevealed = true;
+            cell.element.classList.add('revealed');
+            cellsLeft--;
+
+            // Handle Item Pickup
+            if (cell.item) {
+                if (cell.item === 'potion') {
+                    if (hp < 5) { // Cap HP at 5
+                        hp++;
+                        hpDisplay.innerText = hp;
+                        createFloatingText(cell.element, "+1 HP", "#00ff88");
+                    }
+                    cell.element.innerText = '❤️';
+                } else if (cell.item === 'coin') {
+                    score += 500;
+                    scoreDisplay.innerText = score;
+                    createFloatingText(cell.element, "+500", "#ffd700");
+                    cell.element.innerText = '🪙';
+                }
+                // Items effectively replace the number, but we should verify if we want to show neighbor count too?
+                // Let's just show the item icon for fun, hiding the danger number (part of the risk!)
+                return; 
+            }
+
+            // Normal Number logic
+            if (cell.neighborCount > 0) {
+                cell.element.innerText = cell.neighborCount;
+                cell.element.classList.add(`val-${cell.neighborCount}`);
+                score += 10; // Small score for revealing info
+            } else {
+                // Flood Fill
+                for (let i = -1; i <= 1; i++) {
+                    for (let j = -1; j <= 1; j++) {
+                        if (r+i >= 0 && r+i < ROWS && c+j >= 0 && c+j < COLS) {
+                            if (!grid[r+i][c+j].isMine) {
+                                revealCell(r+i, c+j);
+                            }
+                        }
+                    }
+                }
+            }
+            scoreDisplay.innerText = score;
+        }
+
+        function createFloatingText(element, text, color) {
+            const rect = element.getBoundingClientRect();
+            const floater = document.createElement('div');
+            floater.classList.add('floating-text');
+            floater.innerText = text;
+            floater.style.color = color;
+            floater.style.left = `${rect.left}px`;
+            floater.style.top = `${rect.top}px`;
+            document.body.appendChild(floater);
+            setTimeout(() => floater.remove(), 1000);
+        }
+
+        function checkWin() {
+            // In this version, you win by clearing all NON-MINE cells (including items)
+            // Even if you triggered a mine, as long as you have HP left, you keep playing.
+            if (cellsLeft <= 0) {
+                endGame(true);
+            }
+        }
+
+        function endGame(win) {
+            gameOver = true;
+            if (win) {
+                document.getElementById('final-score').innerText = score + (hp * 1000);
+                victoryModal.style.display = 'block';
+            } else {
+                // Reveal all mines on death
+                grid.forEach(row => row.forEach(cell => {
+                    if (cell.isMine) {
+                        cell.element.classList.add('revealed', 'mine');
+                        cell.element.innerText = '💣';
+                    }
+                }));
+                gameOverModal.style.display = 'block';
+            }
+        }
+
+        // Start
+        initGame();
+
+    </script>
+</body>
+</html>
